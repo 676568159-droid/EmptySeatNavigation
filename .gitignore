@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
+
+# 数据与模型（体积大，不入库）
+data/raw/*
+data/datasets/*
+!data/raw/.gitkeep
+!data/datasets/.gitkeep
+models/
+*.pt
+*.onnx
+*.engine
+
+# 运行产物
+data/state.json
+logs/
+*.log
+
+# 编辑器
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

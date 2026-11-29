@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EmptySeatNavigation · 食堂空位导航</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="logo">◎</span>
+          <div class="brand-text">
+            <h1>空位导航</h1>
+            <p>EmptySeatNavigation · 食堂实时座位分布</p>
+          </div>
+        </div>
+        <div class="meta">
+          <span id="badge-source" class="badge badge-mock">模拟数据</span>
+          <span id="camera" class="mono">canteen-01</span>
+          <span id="clock" class="mono">--:--:--</span>
+          <span id="conn" class="pill pill-off">连接中</span>
+        </div>
+      </header>
+
+      <main class="layout">
+        <section class="map-wrap">
+          <canvas id="map"></canvas>
+          <div class="legend">
+            <span><i class="dot dot-free"></i>空位</span>
+            <span><i class="dot dot-occ"></i>已占用</span>
+            <span class="legend-tip">F 全屏</span>
+          </div>
+          <div class="map-hint" id="map-hint">正在加载座位布局…</div>
+        </section>
+
+        <aside class="panel">
+          <div class="hero">
+            <div class="hero-num"><span id="free-count">--</span><small>空位</small></div>
+            <div class="hero-side">
+              <div>共 <b id="total-count">--</b> 个座位</div>
+              <div>占用率 <b id="occ-rate">--%</b></div>
+            </div>
+          </div>
+          <div class="bar"><i id="occ-bar"></i></div>
+
+          <div class="section-title">分区空位</div>
+          <div class="zone-list" id="zones">
+            <div class="zone-empty">等待数据…</div>
+          </div>
+
+          <div class="foot">
+            <span>数据更新 <b id="updated">--</b></span>
+            <span id="source-note" class="foot-note"></span>
+          </div>
+        </aside>
+      </main>
+    </div>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

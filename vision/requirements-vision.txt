@@ -1,0 +1,5 @@
+# 视觉部分依赖较重，建议使用 Python 3.11 / 3.12 单独环境
+# （PyTorch 对 Python 3.14 的支持通常滞后，装不上不是你的错）
+ultralytics>=8.3
+opencv-python>=4.10
+numpy>=1.26

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>座位标注工具 · EmptySeatNavigation</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #070c16; color: #e6f0f7; font-family: "Microsoft YaHei", system-ui, sans-serif; }
+      header { display: flex; gap: 10px; align-items: center; padding: 10px 14px; background: #0b1220; border-bottom: 1px solid #1e293b; flex-wrap: wrap; }
+      h1 { font-size: 15px; margin: 0 12px 0 0; font-weight: 600; letter-spacing: .05em; }
+      button, label.btn { background: #12233a; border: 1px solid #24405f; color: #cfe3f2; padding: 6px 12px; border-radius: 8px; font-size: 12.5px; cursor: pointer; }
+      button:hover, label.btn:hover { border-color: #2dd4bf; }
+      button.danger { border-color: #7f1d1d; color: #fca5a5; }
+      input[type="number"] { width: 74px; background: #0b1220; border: 1px solid #24405f; color: #e6f0f7; padding: 5px 8px; border-radius: 8px; }
+      input[type="file"] { display: none; }
+      #stage { position: relative; width: 100vw; height: calc(100vh - 54px); overflow: hidden; background: #05080f; }
+      #stage img { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; }
+      canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+      .tip { margin-left: auto; font-size: 12px; color: #8ea0b8; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>座位标注</h1>
+      <label class="btn">载入画面<input id="file" type="file" accept="image/*" /></label>
+      <span>座位尺寸</span>
+      <input id="size" type="number" value="90" min="20" step="10" />
+      <span>区号</span>
+      <input id="zone" type="text" value="A" style="width:64px" />
+      <button id="export">导出 seats.json</button>
+      <button id="undo">撤销</button>
+      <button id="clear" class="danger">清空</button>
+      <span class="tip">左键添加座位 · 右键删除最近的座位 · 导出后用文件替换 config/seats.json</span>
+    </header>
+    <div id="stage">
+      <img id="bg" alt="" />
+      <canvas id="cv"></canvas>
+    </div>
+
+    <script>
+      const stage = document.getElementById("stage");
+      const canvas = document.getElementById("cv");
+      const ctx = canvas.getContext("2d");
+      const img = document.getElementById("bg");
+      const sizeInput = document.getElementById("size");
+      const zoneInput = document.getElementById("zone");
+
+      let seats = [];
+      let imgW = 1920, imgH = 1080, rect = null, scale = 1, ox = 0, oy = 0;
+      let counter = 0;
+
+      function resize() {
+        const dpr = window.devicePixelRatio || 1;
+        const w = stage.clientWidth, h = stage.clientHeight;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (img.naturalWidth) {
+          const s = Math.min(w / imgW, h / imgH);
+          scale = s;
+          ox = (w - imgW * s) / 2;
+          oy = (h - imgH * s) / 2;
+        } else {
+          scale = 1; ox = 0; oy = 0;
+        }
+        draw();
+      }
+
+      function toImage(ev) {
+        const r = canvas.getBoundingClientRect();
+        return [(ev.clientX - r.left - ox) / scale, (ev.clientY - r.top - oy) / scale];
+      }
+
+      function addSeat(x, y) {
+        const half = Number(sizeInput.value) / 2;
+        const zone = (zoneInput.value || "A").trim().toUpperCase();
+        counter += 1;
+        const id = zone + counter;
+        seats.push({
+          id,
+          label: id,
+          zone,
+          polygon: [[x - half, y - half], [x + half, y - half], [x + half, y + half], [x - half, y + half]],
+          center: [Math.round(x), Math.round(y)],
+        });
+        draw();
+      }
+
+      function nearestSeat(x, y) {
+        let best = -1, bestD = 1e9;
+        seats.forEach((s, i) => {
+          const d = Math.hypot(s.center[0] - x, s.center[1] - y);
+          if (d < bestD) { bestD = d; best = i; }
+        });
+        return bestD < Number(sizeInput.value) ? best : -1;
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        seats.forEach((s, i) => {
+          ctx.beginPath();
+          s.polygon.forEach((p, k) => {
+            const x = ox + p[0] * scale, y = oy + p[1] * scale;
+            if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          });
+          ctx.closePath();
+          ctx.fillStyle = "rgba(45,212,191,.18)";
+          ctx.fill();
+          ctx.strokeStyle = "rgba(94,234,212,.9)";
+          ctx.lineWidth = 1.3;
+          ctx.stroke();
+          ctx.fillStyle = "#eafffb";
+          ctx.font = "600 11px 'Microsoft YaHei',sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(s.label, ox + s.center[0] * scale, oy + s.center[1] * scale);
+        });
+      }
+
+      canvas.addEventListener("contextmenu", (ev) => {
+        ev.preventDefault();
+        const [x, y] = toImage(ev);
+        const i = nearestSeat(x, y);
+        if (i >= 0) { seats.splice(i, 1); draw(); }
+      });
+
+      canvas.addEventListener("click", (ev) => {
+        const [x, y] = toImage(ev);
+        if (x < 0 || y < 0 || x > imgW || y > imgH) return;
+        addSeat(x, y);
+      });
+
+      document.getElementById("file").addEventListener("change", (ev) => {
+        const f = ev.target.files && ev.target.files[0];
+        if (!f) return;
+        const url = URL.createObjectURL(f);
+        const probe = new Image();
+        probe.onload = () => {
+          imgW = probe.naturalWidth;
+          imgH = probe.naturalHeight;
+          img.src = url;
+        };
+        probe.src = url;
+      });
+
+      img.addEventListener("load", resize);
+      window.addEventListener("resize", resize);
+
+      document.getElementById("undo").onclick = () => { seats.pop(); draw(); };
+      document.getElementById("clear").onclick = () => {
+        if (confirm("清空所有座位？")) { seats = []; counter = 0; draw(); }
+      };
+      document.getElementById("export").onclick = () => {
+        const data = { cameraId: "canteen-01", image: { width: imgW, height: imgH }, seats };
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "seats.json";
+        a.click();
+        URL.revokeObjectURL(a.href);
+      };
+
+      resize();
+    </script>
+  </body>
+</html>
