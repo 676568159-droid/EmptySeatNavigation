@@ -1,0 +1,2 @@
+-r requirements-vision.txt
+trackeval>=1.3,<2

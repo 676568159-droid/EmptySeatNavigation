@@ -9,6 +9,8 @@ import math
 import random
 from dataclasses import dataclass
 
+PERSON_CLASS_ID = 0
+
 
 @dataclass
 class Detection:
@@ -99,7 +101,18 @@ class YoloDetector(BaseDetector):
 
     name = "yolo"
 
-    def __init__(self, model_path: str = "yolov8n.pt", conf: float = 0.35, device: str | None = None) -> None:
+    def __init__(
+        self,
+        model_path: str = "yolov8n.pt",
+        conf: float = 0.35,
+        device: str | None = None,
+        *,
+        imgsz: int = 640,
+    ) -> None:
+        if not 0.0 <= conf <= 1.0:
+            raise ValueError("Detection confidence must be between 0 and 1")
+        if imgsz <= 0:
+            raise ValueError("Inference image size must be positive")
         try:
             from ultralytics import YOLO
         except ImportError as exc:  # pragma: no cover
@@ -109,15 +122,16 @@ class YoloDetector(BaseDetector):
         self.model = YOLO(model_path)
         self.conf = conf
         self.device = device
+        self.imgsz = imgsz
 
     def detect(self, frame=None) -> list[Detection]:  # noqa: ANN001
         if frame is None:
             raise ValueError("YoloDetector.detect requires a frame")
         results = self.model.predict(
             frame,
-            imgsz=640,
+            imgsz=self.imgsz,
             conf=self.conf,
-            classes=[0],
+            classes=[PERSON_CLASS_ID],
             verbose=False,
             device=self.device,
         )
@@ -127,6 +141,7 @@ class YoloDetector(BaseDetector):
             if boxes is None:
                 continue
             for box in boxes:
+                # 坐标是原图上的左上角和右下角，方便后续对照座位位置。
                 x1, y1, x2, y2 = (float(v) for v in box.xyxy[0].tolist())
                 dets.append(Detection(x1, y1, x2, y2, float(box.conf[0])))
         return dets
