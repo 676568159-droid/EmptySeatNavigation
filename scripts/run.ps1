@@ -1,5 +1,6 @@
 # 启动开发服务器（默认模拟数据，打开 http://127.0.0.1:8000）
 param(
+    [ValidateSet("mock", "file", "vision")]
     [string]$Source = "mock",
     [int]$Port = 8000,
     [switch]$Reload
@@ -8,7 +9,14 @@ param(
 $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $PSScriptRoot
-$Venv = "D:\venvs\EmptySeatNavigation"
+# 优先使用 VENV_DIR；兼容旧的 D 盘路径；默认放在项目下 .venv
+$Venv = if ($env:VENV_DIR) {
+    $env:VENV_DIR
+} elseif (Test-Path "D:\venvs\EmptySeatNavigation") {
+    "D:\venvs\EmptySeatNavigation"
+} else {
+    Join-Path $Root ".venv"
+}
 $Py = Join-Path $Venv "Scripts\python.exe"
 
 if (-not (Test-Path $Py)) {
