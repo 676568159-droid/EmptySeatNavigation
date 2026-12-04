@@ -1,0 +1,270 @@
+{
+  "camera": {
+    "id": "CAM-CANTEEN-01",
+    "image_size": [
+      1920,
+      1080
+    ],
+    "plan_size": [
+      14.0,
+      9.0
+    ],
+    "correspondences": [
+      {
+        "image": [
+          349.06,
+          203.57
+        ],
+        "plan": [
+          0.5,
+          0.5
+        ]
+      },
+      {
+        "image": [
+          1427.99,
+          207.92
+        ],
+        "plan": [
+          13.5,
+          0.5
+        ]
+      },
+      {
+        "image": [
+          393.84,
+          861.61
+        ],
+        "plan": [
+          0.5,
+          8.5
+        ]
+      },
+      {
+        "image": [
+          1424.07,
+          806.73
+        ],
+        "plan": [
+          13.5,
+          8.5
+        ]
+      },
+      {
+        "image": [
+          915.01,
+          205.85
+        ],
+        "plan": [
+          7.0,
+          0.5
+        ]
+      },
+      {
+        "image": [
+          933.15,
+          832.88
+        ],
+        "plan": [
+          7.0,
+          8.5
+        ]
+      },
+      {
+        "image": [
+          371.97,
+          540.25
+        ],
+        "plan": [
+          0.5,
+          4.5
+        ]
+      },
+      {
+        "image": [
+          1425.99,
+          513.66
+        ],
+        "plan": [
+          13.5,
+          4.5
+        ]
+      }
+    ],
+    "ransac_threshold_m": 0.1
+  },
+  "seat_map": {
+    "name": "demo-canteen",
+    "plan_size": [
+      14.0,
+      9.0
+    ],
+    "seat_defaults": {
+      "width": 0.5,
+      "depth": 0.45,
+      "gap": 0.06
+    },
+    "tables": [
+      {
+        "id": "T01",
+        "center": [
+          2.5,
+          1.4
+        ],
+        "length": 2.0,
+        "width": 0.8,
+        "rotation_deg": 0.0,
+        "seats_per_side": 2
+      },
+      {
+        "id": "T02",
+        "center": [
+          7.0,
+          1.4
+        ],
+        "length": 2.0,
+        "width": 0.8,
+        "rotation_deg": 0.0,
+        "seats_per_side": 2
+      },
+      {
+        "id": "T03",
+        "center": [
+          11.5,
+          1.4
+        ],
+        "length": 2.0,
+        "width": 0.8,
+        "rotation_deg": 0.0,
+        "seats_per_side": 2
+      },
+      {
+        "id": "T04",
+        "center": [
+          2.5,
+          3.4
+        ],
+        "length": 2.0,
+        "width": 0.8,
+        "rotation_deg": 0.0,
+        "seats_per_side": 2
+      },
+      {
+        "id": "T05",
+        "center": [
+          7.0,
+          3.4
+        ],
+        "length": 2.0,
+        "width": 0.8,
+        "rotation_deg": 0.0,
+        "seats_per_side": 2
+      },
+      {
+        "id": "T06",
+        "center": [
+          11.5,
+          3.4
+        ],
+        "length": 2.0,
+        "width": 0.8,
+        "rotation_deg": 0.0,
+        "seats_per_side": 2
+      },
+      {
+        "id": "T07",
+        "center": [
+          2.5,
+          5.4
+        ],
+        "length": 2.0,
+        "width": 0.8,
+        "rotation_deg": 0.0,
+        "seats_per_side": 2
+      },
+      {
+        "id": "T08",
+        "center": [
+          7.0,
+          5.4
+        ],
+        "length": 2.0,
+        "width": 0.8,
+        "rotation_deg": 0.0,
+        "seats_per_side": 2
+      },
+      {
+        "id": "T09",
+        "center": [
+          11.5,
+          5.4
+        ],
+        "length": 2.0,
+        "width": 0.8,
+        "rotation_deg": 0.0,
+        "seats_per_side": 2
+      },
+      {
+        "id": "T10",
+        "center": [
+          2.5,
+          7.4
+        ],
+        "length": 2.0,
+        "width": 0.8,
+        "rotation_deg": 0.0,
+        "seats_per_side": 2
+      },
+      {
+        "id": "T11",
+        "center": [
+          7.0,
+          7.4
+        ],
+        "length": 2.0,
+        "width": 0.8,
+        "rotation_deg": 0.0,
+        "seats_per_side": 2
+      },
+      {
+        "id": "T12",
+        "center": [
+          11.5,
+          7.4
+        ],
+        "length": 2.0,
+        "width": 0.8,
+        "rotation_deg": 0.0,
+        "seats_per_side": 2
+      }
+    ]
+  },
+  "matcher": {
+    "max_distance_m": 0.55,
+    "roi_margin_m": 0.1,
+    "confidence_penalty": 0.1,
+    "sticky_bonus": 0.12,
+    "sticky_ttl_s": 3.0,
+    "min_detection_confidence": 0.25,
+    "deduplicate_tracks": true
+  },
+  "state_machine": {
+    "enter_threshold": 0.65,
+    "exit_threshold": 0.35,
+    "enter_hold_s": 0.8,
+    "exit_hold_s": 2.0,
+    "min_dwell_s": 1.0,
+    "tau_occupied_s": 0.35,
+    "tau_empty_s": 0.55,
+    "absence_confidence": 0.9,
+    "stale_after_s": 3.0,
+    "max_dt_s": 1.0,
+    "initial_state": "unknown",
+    "initial_score": 0.5
+  },
+  "metadata": {
+    "name": "demo-canteen-48-seats",
+    "plan_unit": "meter",
+    "description": "12 张 4 人桌，1920x1080 透视相机，合成标定点"
+  }
+}
