@@ -528,8 +528,17 @@ class SeatStateTracker:
         }
 
     def reset(self) -> None:
+        """恢复所有已配置座位的初始状态，保留座位集合。
+
+        注意：不能直接清空 ``_machines``，否则 ``seat_ids`` 会变成空列表，
+        后续 ``update()`` 也没有座位可更新。这里按当前座位 ID 重建状态机，
+        已注册的座位（包括运行期动态注册的座位）都会保留。
+        """
+        seat_ids = list(self._machines)
         self._machines.clear()
         self._events.clear()
+        for seat_id in seat_ids:
+            self.register(seat_id)
 
 
 # ---------------------------------------------------------------------------
