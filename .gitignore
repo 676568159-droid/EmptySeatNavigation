@@ -32,3 +32,6 @@ logs/
 .idea/
 .DS_Store
 Thumbs.db
+
+# generated artifacts
+reports/demo_payload.json
