@@ -125,6 +125,14 @@ data: {"ts":1764901234567.12,"version":1764901234567,...}
 - `file`：`path`、`fileAgeSeconds`、`staleAfterSeconds`、`reads`、`errors`
 - `vision`：`detector`、`state`、`restarts`、`frameAgeSeconds`、`capture{...}`
 
+**脱敏约定**：RTSP 地址里的 `user:pass` 在**所有出口**都打码成 `rtsp://***@host/path`
+（`/api/source`、`/api/metrics` 的 `config.video_source`、启动日志、`capture.lastError`），
+实现统一在 `backend/app/redact.py`，不要在别处再拼一个"看起来已脱敏"的字符串。
+
+**`waitingFirstFrame`（vision 专属）**：`true` = 进程起来了但还没收到任何一帧。
+这种情况下 `frameAgeSeconds` 从**启动时刻**算起，超过 `VISION_STALE_AFTER` 同样标
+`stale=true`（`/api/health` 随之 `degraded=true`），避免"摄像头根本没画面"被当成正常。
+
 ## 5. `GET /api/history`（新）
 
 ```json

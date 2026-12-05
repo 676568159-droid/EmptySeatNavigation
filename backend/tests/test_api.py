@@ -84,6 +84,22 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(payload["config"]["source"], "mock")
         self.assertIn("historySize", payload["store"])
 
+    def test_metrics_config_masks_video_source_credentials(self) -> None:
+        """/api/metrics 会回放整张配置表，RTSP 密码不能跟着出去（PR #7 第 1 条）。"""
+        from backend.app.config import settings as app_settings
+
+        original = app_settings.video_source
+        app_settings.video_source = "rtsp://admin:s3cret@10.0.0.2/live"
+        try:
+            response = self.client.get("/api/metrics")
+        finally:
+            app_settings.video_source = original
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("s3cret", response.text)
+        self.assertEqual(
+            response.json()["config"]["video_source"], "rtsp://***@10.0.0.2/live"
+        )
+
     def test_root_serves_frontend(self) -> None:
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)

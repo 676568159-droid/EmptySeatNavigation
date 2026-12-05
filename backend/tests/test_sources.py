@@ -14,6 +14,13 @@ from pathlib import Path
 from backend.app import sources
 from backend.app.sources import FileSource, MockSource, VisionSource, build_source
 
+try:  # routes 依赖 fastapi，缺依赖时这组断言跳过
+    from backend.app.routes import _is_degraded
+
+    HAS_ROUTES = True
+except Exception:  # noqa: BLE001
+    HAS_ROUTES = False
+
 
 def make_layout(seats: int = 4) -> dict:
     items = [
@@ -168,6 +175,44 @@ class _FakeWorker:
 
     def stop(self) -> None:
         return None
+
+
+class _NoFrameWorker:
+    """冒充"启动后一帧都没收到"的看门狗。"""
+
+    def status(self) -> dict:
+        return {
+            "state": "running",
+            "stale": True,
+            "degraded": False,
+            "detector": "mock",
+            "waitingFirstFrame": True,
+        }
+
+    def latest(self):
+        return None
+
+    def stop(self) -> None:
+        return None
+
+
+@unittest.skipUnless(HAS_ROUTES, "fastapi 未安装")
+class VisionStatusTests(unittest.TestCase):
+    """评审 PR #7 第 3 条：看门狗的 stale 要能一路传到 /api/health 与 /api/source。"""
+
+    def test_stale_is_surfaced_as_degraded(self) -> None:
+        source = VisionSource.__new__(VisionSource)
+        source.layout = make_layout()
+        source.worker = _NoFrameWorker()
+        source.snapshots = 0
+        source._last_ts = 0.0
+
+        data = source.status()
+        self.assertEqual(data["status"], "stale")
+        self.assertTrue(data["stale"])
+        self.assertTrue(data["waitingFirstFrame"])
+        # routes 的 _is_degraded 就是 health 与 source 两个接口的判定口径
+        self.assertTrue(_is_degraded(data))
 
 
 if __name__ == "__main__":

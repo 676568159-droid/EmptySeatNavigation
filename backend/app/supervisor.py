@@ -134,7 +134,15 @@ class InferenceWorker:
         with self._lock:
             capture = self._capture
             pipeline = self._pipeline
-        age = None if self.last_frame_at is None else max(0.0, now - self.last_frame_at)
+        waiting_first_frame = self.last_frame_at is None and self.started_at is not None
+        if self.last_frame_at is not None:
+            age = max(0.0, now - self.last_frame_at)
+        elif waiting_first_frame and self.state == "running":
+            # 启动后一直没等到首帧：按"距离启动"计时，否则断流 / 摄像机没画面
+            # 时永远算不出 stale（评审 PR #7 第 3 条）
+            age = max(0.0, now - self.started_at)
+        else:
+            age = None
         stale = bool(age is not None and age > self.stale_after)
         if age is not None:
             metrics.gauge("vision_last_frame_age_ms", age * 1000.0)
@@ -154,6 +162,7 @@ class InferenceWorker:
                 round(now - self.last_error_at, 1) if self.last_error_at else None
             ),
             "frameAgeSeconds": round(age, 2) if age is not None else None,
+            "waitingFirstFrame": bool(waiting_first_frame),
             "stale": stale,
             "staleAfterSeconds": self.stale_after,
             "source": describe_source(self.video_source),
@@ -183,14 +192,18 @@ class InferenceWorker:
                 self._sleep(delay)
 
     def _run_once(self) -> None:
+        # 先复位"本次运行"的降级状态，再建流水线：_make_detector() 降级时
+        # 会写 degraded/reason，顺序反了就会把真实降级又覆盖回"正常"
+        # （评审 PR #7 第 2 条）
+        self.degraded = False
+        self.reason = None
         pipeline = self._make_pipeline()
         with self._lock:
             self._pipeline = pipeline
         self.start_count += 1
         self.started_at = self._clock()
+        self.last_frame_at = None  # 新一次运行重新等首帧，避免沿用上一轮时间戳
         self.state = "running"
-        self.degraded = False
-        self.reason = None
         metrics.inc("vision_start_total")
 
         cv2_available = self._has_cv2()
@@ -249,12 +262,14 @@ class InferenceWorker:
             return detector
         except Exception as exc:  # noqa: BLE001 - 缺依赖/缺权重时降级
             self.detector_name = "mock"
+            # 两种模式都要如实标记：auto 只是"允许降级"，不代表降级后就是正常状态，
+            # 否则模拟数据会被 /api/health 当成实时推理（评审 PR #7 第 2 条）
+            self.degraded = True
             if kind == "yolo":
-                self.degraded = True
                 self.reason = f"YOLO 不可用，已退回 MockDetector: {exc!r}"
-                log.warning(self.reason)
             else:
-                log.info("YOLO unavailable (%r), using MockDetector", exc)
+                self.reason = f"YOLO 不可用（auto 模式自动降级），已退回 MockDetector: {exc!r}"
+            log.warning(self.reason)
             return MockDetector(self.layout)
 
     def _make_capture(self, pipeline: Any) -> Any:

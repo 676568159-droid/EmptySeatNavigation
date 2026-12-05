@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import unittest
 
 from backend.app.config import Settings
@@ -64,6 +65,14 @@ class DescribeTests(unittest.TestCase):
     def test_log_lines_are_readable(self) -> None:
         lines = Settings(env={}).log_lines()
         self.assertTrue(any(line.startswith("source=") for line in lines))
+
+    def test_describe_masks_video_source_credentials(self) -> None:
+        """启动日志与 /api/metrics 都读 describe()，RTSP 密码不能出现在里面。"""
+        settings = Settings(env={"VIDEO_SOURCE": "rtsp://admin:s3cret@10.0.0.2/live"})
+        data = settings.describe()
+        self.assertEqual(data["video_source"], "rtsp://***@10.0.0.2/live")
+        self.assertNotIn("s3cret", json.dumps(data, ensure_ascii=False))
+        self.assertNotIn("s3cret", "\n".join(settings.log_lines()))
 
 
 if __name__ == "__main__":

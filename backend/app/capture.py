@@ -18,6 +18,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from .redact import is_stream_source, redact_source
+
 log = logging.getLogger("seat.capture")
 
 _BACKEND_CONST = {
@@ -28,19 +30,10 @@ _BACKEND_CONST = {
     "msmf": "CAP_MSMF",
 }
 
-_STREAM_PREFIXES = (
-    "rtsp://",
-    "rtmp://",
-    "http://",
-    "https://",
-    "udp://",
-    "tcp://",
-    "rtp://",
-)
-
 
 def is_stream_url(source: Any) -> bool:
-    return isinstance(source, str) and source.strip().lower().startswith(_STREAM_PREFIXES)
+    # 前缀表只保留在 redact.py 一处，避免两处协议列表慢慢走样
+    return isinstance(source, str) and is_stream_source(source)
 
 
 def is_file_source(source: Any) -> bool:
@@ -209,14 +202,19 @@ class VideoCaptureLoop:
             if cap is None:
                 attempt += 1
                 self.stats.open_errors += 1
-                self._reopen(f"cannot open video source {self.source!r}", attempt)
+                # 失败原因会进 stats.lastError → /api/source，必须先脱敏再拼串
+                self._reopen(f"cannot open video source {redact_source(self.source)!r}", attempt)
                 if self.max_reconnects is not None and attempt >= self.max_reconnects:
                     log.error("giving up after %d open attempts", attempt)
                     break
                 self._wait_backoff(attempt, stop)
                 continue
 
-            log.info("capture opened: source=%r backend=%s", self.source, self.backend)
+            log.info(
+                "capture opened: source=%r backend=%s",
+                redact_source(self.source),
+                self.backend,
+            )
             attempt = 0
             try:
                 while not stop():
@@ -271,14 +269,9 @@ class VideoCaptureLoop:
 def describe_source(source: Any) -> dict:
     """给日志/接口用的数据源描述，不泄露凭据（RTSP 里的 user:pass 打码）。"""
     text = str(source)
-    lowered = text.lower()
-    for prefix in _STREAM_PREFIXES:
-        if lowered.startswith(prefix):
-            rest = text[len(prefix):]
-            if "@" in rest:
-                host = rest.split("@", 1)[1]
-                return {"kind": "stream", "url": f"{prefix}***@{host}"}
-            return {"kind": "stream", "url": text}
+    if is_stream_url(text):
+        # 与日志共用同一份脱敏逻辑，避免两处实现走样
+        return {"kind": "stream", "url": redact_source(text)}
     if isinstance(source, int) or text.isdigit():
         return {"kind": "camera", "index": int(source) if isinstance(source, int) else int(text)}
     return {"kind": "file", "path": str(Path(text))}
@@ -290,4 +283,5 @@ __all__ = [
     "describe_source",
     "is_file_source",
     "is_stream_url",
+    "redact_source",
 ]

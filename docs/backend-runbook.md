@@ -48,7 +48,7 @@ python -m uvicorn backend.app.main:app --port 8000
 | `VIDEO_READ_TIMEOUT_MS` | `8000` | 读帧超时 |
 | `VIDEO_BUFFER_SIZE` | `2` | 采集缓冲，越小延迟越低、越容易丢帧 |
 | `VISION_FPS` | `5` | 推理帧率（0.2~30） |
-| `VISION_DETECTOR` | `auto` | `auto`/`mock`/`yolo`；`auto` 没装 ultralytics 时退回 mock |
+| `VISION_DETECTOR` | `auto` | `auto`/`mock`/`yolo`；`auto` 没装 ultralytics 时退回 mock，**并标 `degraded=true`**（不假装在推理） |
 | `VISION_MODEL` | `yolov8n.pt` | YOLO 权重 |
 | `VISION_STALE_AFTER` | `5` | 多久没新帧判定为断流（秒） |
 | `VISION_RESTART_BACKOFF` | `1` | 崩溃重启的初始退避（秒），之后翻倍 |
@@ -85,6 +85,15 @@ python -m uvicorn backend.app.main:app --port 8000
 
 三种模式都会在 `/api/health` 里如实报告：`source` 是当前模式，`degraded`
 表示「还在推，但数据不可信」（例如没有 opencv，视觉线程退回 mock）。
+
+另外两条「不骗人」的约定（PR #7 评审后补）：
+
+- **凭据脱敏**：`VIDEO_SOURCE` 里的 `user:pass` 在启动日志、`/api/metrics`、
+  `/api/source` 一律打码成 `rtsp://***@host/path`（统一实现在 `backend/app/redact.py`），
+  现场贴日志/截图排查不会把摄像头密码带出去。
+- **首帧超时**：进程起来了但一帧都没收到（`/api/source` 里 `waitingFirstFrame=true`），
+  超过 `VISION_STALE_AFTER` 同样判 `stale`，`/api/health` 变 `degraded=true`——
+  不会出现「摄像头根本没画面，大屏却显示实时已连接」。
 
 ## 4. 出问题先看哪里
 

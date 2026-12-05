@@ -13,6 +13,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from .redact import redact_source
+
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = ROOT / "config"
 DATA_DIR = ROOT / "data"
@@ -194,6 +196,9 @@ class Settings:
         data: dict[str, Any] = {}
         for key in keys:
             value = getattr(self, key)
+            if key == "video_source":
+                # 这张表的两个出口（启动日志 / /api/metrics）都会被外部看到
+                value = redact_source(value)
             data[key] = str(value) if isinstance(value, Path) else value
         data["errors"] = list(self.errors)
         return data

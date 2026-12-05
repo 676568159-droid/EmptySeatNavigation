@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import unittest
 
-from backend.app.capture import VideoCaptureLoop, describe_source, is_file_source, is_stream_url
+from backend.app.capture import (
+    VideoCaptureLoop,
+    describe_source,
+    is_file_source,
+    is_stream_url,
+    redact_source,
+)
 from backend.tests.helpers import FakeCapture, FakeCV2, FakeReceiver
 
 
@@ -30,18 +36,69 @@ class SourceKindTests(unittest.TestCase):
         self.assertEqual(describe_source("demo.mp4")["kind"], "file")
 
 
-class CaptureLoopTests(unittest.TestCase):
-    def _loop(self, cv2, *, on_frame=None, **kwargs):
-        receiver = FakeReceiver()
-        loop = VideoCaptureLoop(
-            kwargs.pop("source", "demo.mp4"),
-            on_frame=on_frame or (lambda frame: None),
-            cv2_module=cv2,
-            sleep=kwargs.pop("sleep", receiver.sleep),
-            clock=kwargs.pop("clock", __import__("time").time),
-            **kwargs,
+class RedactionTests(unittest.TestCase):
+    """评审 PR #7 第 1 条：脱敏要覆盖所有出口，不只是 describe_source()。"""
+
+    def test_redact_source_masks_userinfo(self) -> None:
+        self.assertEqual(
+            redact_source("rtsp://admin:s3cret@10.0.0.2/live"),
+            "rtsp://***@10.0.0.2/live",
         )
-        return loop, receiver
+        self.assertEqual(redact_source("http://u:p@cam/x"), "http://***@cam/x")
+
+    def test_redact_source_keeps_public_values(self) -> None:
+        self.assertEqual(redact_source("rtsp://10.0.0.2/live"), "rtsp://10.0.0.2/live")
+        self.assertEqual(redact_source(0), "0")
+        self.assertEqual(redact_source("data/raw/demo.mp4"), "data/raw/demo.mp4")
+        # 路径里带 @ 不算凭据
+        self.assertEqual(redact_source("rtsp://cam/live@v2"), "rtsp://cam/live@v2")
+
+    def test_open_failure_error_is_masked(self) -> None:
+        cv2 = FakeCV2([])  # 永远打不开
+        loop, _ = self._loop(
+            cv2, source="rtsp://admin:s3cret@10.0.0.2/live", max_reconnects=1
+        )
+        stats = loop.run()
+        self.assertNotIn("s3cret", stats["lastError"] or "")
+        self.assertIn("***@10.0.0.2", stats["lastError"] or "")
+
+    def test_open_log_is_masked(self) -> None:
+        cap = FakeCapture([1])
+        cv2 = FakeCV2([cap])
+        stop = {"flag": False}
+
+        def on_frame(frame) -> None:  # noqa: ARG001
+            stop["flag"] = True
+
+        loop, _ = self._loop(
+            cv2, source="rtsp://admin:s3cret@10.0.0.2/live", on_frame=on_frame
+        )
+        with self.assertLogs("seat.capture", level="INFO") as captured:
+            loop.run(lambda: stop["flag"])
+        text = "\n".join(captured.output)
+        self.assertNotIn("s3cret", text)
+        self.assertIn("***@10.0.0.2", text)
+
+    def _loop(self, cv2, *, on_frame=None, **kwargs):
+        return make_loop(cv2, on_frame=on_frame, **kwargs)
+
+
+def make_loop(cv2, *, on_frame=None, **kwargs):
+    """造一个跑得飞快的取帧循环（sleep 换成记录，不真等）。"""
+    receiver = FakeReceiver()
+    loop = VideoCaptureLoop(
+        kwargs.pop("source", "demo.mp4"),
+        on_frame=on_frame or (lambda frame: None),  # noqa: ARG005
+        cv2_module=cv2,
+        sleep=kwargs.pop("sleep", receiver.sleep),
+        clock=kwargs.pop("clock", __import__("time").time),
+        **kwargs,
+    )
+    return loop, receiver
+
+
+class CaptureLoopTests(unittest.TestCase):
+    _loop = staticmethod(make_loop)
 
     def test_delivers_frames_and_releases(self) -> None:
         cap = FakeCapture([1, 2, 3])
