@@ -137,6 +137,7 @@ python -m backend.tools.latency_probe --url http://127.0.0.1:8765 --seconds 10 -
 - 执行日期：2026-12-07
 - 命令：`python scripts/test/stability_probe.py --seconds 1800 --interval 10 --sse-every 60`
 - 环境：Linux / CPU / 本机回环；`mock` 数据源；`PUSH_INTERVAL=0.5`；每 10 s 采样，每 60 s 做一次 SSE/断线重连抽检
+- 说明：长跑在合并 #8 前的 `5b92335` 上执行；#8 仅调整 `assign_seats` 的 center 兜底，不涉及发布循环与 SSE 路径，本次未重复 30 分钟长跑
 
 | 指标 | 结果 |
 |---|---:|
