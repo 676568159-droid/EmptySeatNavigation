@@ -1,7 +1,7 @@
 # 部署手册
 
 - 负责人：成员7 林诗涵
-- 适用版本：`57f6327`
+- 适用版本：`feat/m7-delivery`（含成员5 后端服务增量）
 - 目标：在没有摄像头的机器上也能启动；有摄像头时能切到 `vision` 模式。
 
 ## 1. 运行模式
@@ -38,6 +38,8 @@ docs/           契约、计划、测试、合规
 
 ## 4. 环境变量
 
+**基础与数据源**
+
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `SEAT_SOURCE` | `mock` | `mock` / `file` / `vision` |
@@ -45,12 +47,50 @@ docs/           契约、计划、测试、合规
 | `STATE_FILE` | `data/state.json` | file 模式读取的状态文件 |
 | `CAMERA_ID` | `canteen-01` | 快照里的摄像头 ID |
 | `PUSH_INTERVAL` | `0.5` | 后端发布间隔（秒） |
-| `VIDEO_SOURCE` | `0` | 摄像头索引或 RTSP/视频路径 |
-| `VISION_FPS` | `5` | 视觉流水线帧率 |
-| `VENV_DIR` | `<repo>/.venv` | 虚拟环境目录（脚本使用） |
-| `PORT` | `8000` | 启动脚本端口（`run.sh`） |
+| `CORS_ORIGINS` | `*` | 允许的前端来源，多个用逗号分隔 |
 
-> 配置在进程启动时读取，改完环境变量要重启服务。
+**视觉与取帧**
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `VIDEO_SOURCE` | `0` | 摄像头索引、视频路径或 RTSP 地址 |
+| `VIDEO_BACKEND` | `auto` | `auto` / `any` / `ffmpeg` / `gstreamer` / `dshow` / `msmf` |
+| `VIDEO_LOOP` | `true` | 本地视频读到结尾后是否循环 |
+| `VIDEO_OPEN_TIMEOUT_MS` | `8000` | 打开视频源超时（毫秒），避免 RTSP 卡死 |
+| `VIDEO_READ_TIMEOUT_MS` | `8000` | 单次读帧超时（毫秒） |
+| `VIDEO_BUFFER_SIZE` | `2` | 取帧缓冲大小 |
+| `VISION_FPS` | `5` | 视觉流水线帧率 |
+| `VISION_DETECTOR` | `auto` | `auto` / `mock` / `yolo` |
+| `VISION_MODEL` | `yolov8n.pt` | YOLO 权重路径 |
+| `VISION_RESTART_BACKOFF` | `1.0` | 视觉工作线程重启初始退避（秒） |
+| `VISION_BACKOFF_MAX` | `30.0` | 重启/重连最大退避（秒） |
+| `VISION_STALE_AFTER` | `5.0` | 超过多少秒没有新帧标记 stale |
+| `FILE_STALE_AFTER` | `5.0` | `state.json` 超过多少秒未更新标记 stale |
+| `ALLOW_MOCK_FALLBACK` | `true` | vision 初始化失败时是否降级为 mock（关闭则启动失败） |
+
+**状态缓存与 SSE**
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `HISTORY_SIZE` | `600` | 历史环形缓冲条数（≈5 分钟 @ 2 FPS） |
+| `SSE_HEARTBEAT` | `15.0` | 空闲心跳间隔（秒），防止代理掐断长连接 |
+| `SSE_RETRY_MS` | `3000` | 首帧 `retry:` 给浏览器的重连间隔（毫秒） |
+| `SSE_MAX_CLIENTS` | `64` | 并发 SSE 连接上限，超出返回 503 |
+| `SSE_QUEUE_SIZE` | `8` | 每个订阅者的队列长度，满时丢最旧快照 |
+| `SSE_REPLAY_MAX` | `20` | `Last-Event-ID` 断线补发最多条数 |
+| `METRICS_WINDOW` | `120.0` | 延迟滑动窗口长度（秒） |
+
+**服务与日志**
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `HOST` | `127.0.0.1` | 监听地址；大屏访问时改为 `0.0.0.0` 并限制内网 |
+| `PORT` | `8000` | 监听/启动脚本端口 |
+| `LOG_LEVEL` | `INFO` | 日志级别 |
+| `RELOAD` | `false` | 是否开启 uvicorn 热重载（仅开发用） |
+| `VENV_DIR` | `<repo>/.venv` | 虚拟环境目录（脚本使用，非服务配置） |
+
+> 配置在进程启动时读取，改完环境变量要重启服务。非法值不会让服务起不来：会回退默认值并在启动日志里打印 `config fallback: ...`。
 
 ## 5. Linux / macOS 部署
 
@@ -146,14 +186,18 @@ scripts/replay/stop_fake_rtsp.sh
 python scripts/check_env.py
 python scripts/data/validate_config.py
 BASE=http://127.0.0.1:8000 scripts/demo/preflight_check.sh
+
+# 端到端延迟（服务已启动时）
+python -m backend.tools.latency_probe --seconds 10
 ```
 
 手工检查：
 
-1. `/healthz` 返回 `{"status":"ok"}`。
-2. `/api/health` 的 `source` 与预期一致。
-3. 首页能打开，座位图正常刷新。
-4. 断网/断流后页面不白屏，仍显示最近状态。
+1. `/healthz` 返回 `{"status":"ok"}` 或 `{"status":"degraded"}`（后者表示数据源不可信，见 `/api/health`）。
+2. `/api/health` 的 `source` / `degraded` / `sourceStatus` 与预期一致。
+3. `/api/source` 的 `detail.simulated=true` 表示当前是模拟数据，答辩时要说明。
+4. 首页能打开，座位图正常刷新。
+5. 断网/断流后页面不白屏，仍显示最近状态，且 `/api/health` 变为 `degraded`。
 
 ## 11. 常见问题
 

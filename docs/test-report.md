@@ -2,8 +2,8 @@
 
 - 负责人：成员7 林诗涵
 - 执行日期：2026-12-07
-- 基线：`1c58fb4`（已合并成员2/3/5 的提交）
-- 状态：自动化测试已完成；真机与视觉精度待补
+- 基线：`1c58fb4`（main）+ `feat/m7-delivery`（P0/P1）
+- 状态：自动化测试与短时延迟测量已完成；真机、长跑与视觉精度待补
 
 ## 1. 执行环境
 
@@ -25,19 +25,19 @@
 ## 2. 结果汇总
 
 ```text
-196 passed
-tests/         100 passed
+205 passed
+tests/         109 passed
 backend/tests/  96 passed
 ```
 
 | 范围 | 数量 | 结果 |
 |---|---:|---|
 | `tests/unit/`（成员7） | 49 | 全部通过 |
-| `tests/integration/`（成员7） | 9 | 全部通过 |
+| `tests/integration/`（成员7） | 18 | 全部通过 |
 | `tests/test_member2_tracking.py` | 3 | 全部通过 |
 | `tests/` 根目录成员3 回归 | 39 | 全部通过 |
 | `backend/tests/`（成员5） | 96 | 全部通过 |
-| **合计** | **196** | **0 失败** |
+| **合计** | **205** | **0 失败** |
 
 测试输出中的 warning 均为依赖库弃用提示（starlette/httpx、websockets），不影响功能。
 
@@ -57,6 +57,11 @@ backend/tests/  96 passed
 | SSE | 首事件为 `event: state`，payload 含 stats/version |
 | `scripts/check_env.py` | 环境变量输出脱敏：`rtsp://user:pass@host` 打印为 `rtsp://***@host` |
 | `scripts/data/validate_state.py` | 布尔计数（`total: true`）被拒绝、统计一致性 |
+| `/api/source`（跨层） | mock/file/vision 三种 `detail`；`simulated` 标记；vision 初始化失败降级为 mock 时暴露 `fallbackReason` |
+| `/api/history`（跨层） | 字段契约、`limit`、`since` 按版本过滤、`items` 与 `/api/state` 同构 |
+| `/api/metrics`（跨层） | JSON 字段、Prometheus 文本、根路径 `/metrics`、`store/config/sse` 摘要 |
+| SSE 补强（跨层） | 首帧 `retry:` + `id:` + `event: state`、`Last-Event-ID` 补发、超过 `SSE_MAX_CLIENTS` 返回 503 + `Retry-After: 5` |
+| 降级语义（跨层） | file 状态文件缺失时 `/api/health` 与 `/api/source` 同为 degraded；文件恢复后回到 ok |
 
 ## 4. 关键结论
 
@@ -85,7 +90,35 @@ backend/tests/  96 passed
 | 主干 `vision` 已依赖 numpy，测试环境未声明 | `tests/requirements-dev.txt` 补 `numpy==2.5.3` |
 | 测试入口割裂：`unittest discover` 不收集成员7 的 pytest 函数用例 | `scripts/test/run_all.sh` 同时运行 `tests/` 与 `backend/tests/`，运行手册同步更新 |
 
-## 6. 未覆盖 / 待补
+## 6. 延迟测量（短时）
+
+- 执行日期：2026-12-07
+- 环境：Linux / CPU / 本机回环；`mock` 数据源；不经过真实摄像头与浏览器渲染
+- 命令：
+
+```bash
+SEAT_SOURCE=mock PUSH_INTERVAL=0.2 \
+  python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8765
+python -m backend.tools.latency_probe --url http://127.0.0.1:8765 --seconds 10 --json
+```
+
+| 指标 | 结果 |
+|---|---:|
+| 采样时长 | 10 s |
+| 收到状态事件 | 50 条 |
+| 端到端延迟 p50 | 0.4 ms |
+| 端到端延迟 p95 | 0.6 ms |
+| 端到端延迟 max | 53.2 ms |
+| 推送间隔 p50 | 200.1 ms |
+| 服务端发布延迟 p95（`/api/health.latencyP95Ms`） | 0.244 ms |
+
+说明：
+
+1. `e2e_ms` = 客户端收到事件的时刻 − 快照 `ts`，包含视觉侧 `1/fps` 的采样间隔，因此下限约等于一个推送周期（本次 200 ms）。
+2. `max=53.2 ms` 出现在首条事件（连接建立/预热），不具代表性；稳态 p95 为 0.6 ms。
+3. 本结果只证明「后端发布 → SSE 传输」在本机回环下通畅；真实摄像头采集、YOLO 推理与浏览器渲染延迟需在真机上另测（见第 7 节）。
+
+## 7. 未覆盖 / 待补
 
 | 项 | 原因 | 责任 |
 |---|---|---|
@@ -96,14 +129,14 @@ backend/tests/  96 passed
 | 长时间运行内存 | 需要 30 分钟以上跑机 | 成员7 林诗涵 |
 | 真机部署 | 需要答辩机器/摄像头 | 成员7 林诗涵 |
 
-## 7. 风险与建议
+## 8. 风险与建议
 
 1. **不要把 mock 结果写成真实精度**。报告中要区分“系统联调通过”和“真实场景准确率”。
 2. **CORS 当前为 `*` 且接口无鉴权**，只适合内网/演示；部署文档已标注。
 3. **vision 降级语义**：缺 YOLO 时仍显示 `source=vision`，但内部是 MockDetector；演示时要说明，避免误解。
 4. **答辩兜底**：提前录屏 + `SEAT_SOURCE=mock`。
 
-## 8. 复现命令
+## 9. 复现命令
 
 ```bash
 pip install -r tests/requirements-dev.txt
@@ -115,4 +148,7 @@ python -m pytest -c tests/pytest.ini backend/tests
 python tests/smoke.py
 python scripts/check_env.py
 python scripts/data/validate_config.py
+
+# 服务已启动时，测端到端延迟
+python -m backend.tools.latency_probe --seconds 10 --json
 ```

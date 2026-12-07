@@ -5,12 +5,15 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import socket
 import threading
 import time
+import urllib.error
 import urllib.request
 
+import pytest
 import uvicorn
 
 
@@ -49,6 +52,112 @@ def _read_first_event(resp, timeout: float = 5.0) -> tuple[str | None, str | Non
         elif not line and (event or data):
             return event, data
     raise AssertionError("timed out waiting for first SSE event")
+
+
+def _read_event_lines(resp, timeout: float = 5.0) -> list[str]:
+    """读到第一个 ``data:`` 块结束，返回从 retry 到 data 的所有非空行。"""
+    deadline = time.time() + timeout
+    lines: list[str] = []
+    data_seen = False
+    while time.time() < deadline:
+        raw = resp.readline()
+        if not raw:
+            raise AssertionError("SSE stream closed before first event")
+        line = raw.decode("utf-8").strip()
+        if not line:
+            if data_seen:
+                return lines
+            continue
+        lines.append(line)
+        if line.startswith("data:"):
+            data_seen = True
+    raise AssertionError("timed out waiting for first SSE event")
+
+
+def _get_json(base: str, path: str) -> dict:
+    with urllib.request.urlopen(base + path, timeout=5.0) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+@contextlib.contextmanager
+def _running_app(monkeypatch, layout_file, settings, **overrides):
+    """起一个真实 uvicorn，测试结束后关掉。"""
+    from backend.app.main import app
+
+    monkeypatch.setattr(settings, "seat_config", layout_file)
+    monkeypatch.setattr(settings, "source", "mock")
+    monkeypatch.setattr(settings, "push_interval", 0.05)
+    for key, value in overrides.items():
+        monkeypatch.setattr(settings, key, value)
+
+    port = _free_port()
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    )
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    base = "http://127.0.0.1:" + str(port)
+    try:
+        _wait_ready(base)
+        yield base
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5.0)
+
+
+def test_sse_first_frame_has_retry_and_id(monkeypatch, layout_file, settings):
+    with _running_app(monkeypatch, layout_file, settings) as base:
+        with urllib.request.urlopen(base + "/api/stream", timeout=5.0) as resp:
+            lines = _read_event_lines(resp)
+
+    assert any(line.startswith("retry:") for line in lines), lines
+    ids = [line for line in lines if line.startswith("id: ")]
+    assert ids, lines
+    assert any(line.startswith("event: state") for line in lines), lines
+    data_line = next(line for line in lines if line.startswith("data:"))
+    payload = json.loads(data_line.split(":", 1)[1].strip())
+    assert payload["version"] >= 1
+
+
+def test_sse_replays_after_last_event_id(monkeypatch, layout_file, settings):
+    with _running_app(monkeypatch, layout_file, settings) as base:
+        deadline = time.time() + 5.0
+        items: list[dict] = []
+        while time.time() < deadline:
+            items = _get_json(base, "/api/history?limit=5")["items"]
+            if len(items) >= 2:
+                break
+            time.sleep(0.05)
+        assert len(items) >= 2, "发布循环没有产出足够的快照"
+
+        since = items[0]["version"]
+        request = urllib.request.Request(
+            base + "/api/stream", headers={"Last-Event-ID": str(since)}
+        )
+        ids: list[int] = []
+        with urllib.request.urlopen(request, timeout=5.0) as resp:
+            while len(ids) < 2:
+                lines = _read_event_lines(resp)
+                ids.extend(int(line[4:]) for line in lines if line.startswith("id: "))
+
+    assert ids and ids[0] > since, ids
+    assert ids == sorted(ids)
+
+
+def test_sse_returns_503_over_client_limit(monkeypatch, layout_file, settings):
+    from backend.app import routes
+    from backend.app.sse import ClientLimiter
+
+    monkeypatch.setattr(routes, "limiter", ClientLimiter(limit=1))
+
+    with _running_app(monkeypatch, layout_file, settings) as base:
+        with urllib.request.urlopen(base + "/api/stream", timeout=5.0) as first:
+            first.readline()  # 等到服务端真正持有连接配额
+            with pytest.raises(urllib.error.HTTPError) as excinfo:
+                urllib.request.urlopen(base + "/api/stream", timeout=5.0)
+
+    assert excinfo.value.code == 503
+    assert excinfo.value.headers.get("Retry-After") == "5"
 
 
 def test_sse_first_event(monkeypatch, layout_file, settings):
