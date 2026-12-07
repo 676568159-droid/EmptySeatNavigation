@@ -142,16 +142,17 @@ python -m backend.tools.latency_probe --url http://127.0.0.1:8000 --seconds 30
 
 ## 6. 测试
 
-```powershell
-# 后端自己的测试（85 个：仓库/SSE/指标/取帧/看门狗/数据源/接口/真实 uvicorn）
-python -m unittest discover -s backend/tests -t . -p "test_*.py"
+```bash
+# 一键：pytest(tests) + pytest(backend/tests) + 冒烟
+bash scripts/test/run_all.sh
 
-# 全仓回归（含成员2/3/7 的 42 个）
-python -m unittest discover -s tests -p "test_*.py"
-
-# 冒烟（真起服务再打接口）
-python tests\smoke.py
+# 等价分步
+python -m pytest -c tests/pytest.ini tests
+python -m pytest -c tests/pytest.ini backend/tests
+python tests/smoke.py
 ```
+
+> 成员7 的用例是 pytest 函数，`unittest discover` 不会收集它们，请统一用上面的 pytest 命令。
 
 `backend/tests` 里的接口测试用 FastAPI `TestClient`；SSE 的 HTTP 行为由
 `test_server.py` 起真实 uvicorn 验证——因为 `TestClient` 会把响应体读完整才返回，

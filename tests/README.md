@@ -32,6 +32,12 @@ python -m pytest -c tests/pytest.ini tests/unit
 # 只跑接口 / file 数据源 / SSE
 python -m pytest -c tests/pytest.ini tests/integration
 
+# 后端测试（成员5，96 个）
+python -m pytest -c tests/pytest.ini backend/tests
+
+# 一键（tests + backend/tests + 冒烟）
+bash scripts/test/run_all.sh
+
 # 原有冒烟测试（真实起 uvicorn）
 python tests/smoke.py
 ```

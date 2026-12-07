@@ -1,4 +1,4 @@
-"""座位映射：点在多边形内、最近邻兜底、多人同座。"""
+"""座位映射：点在多边形内、最近邻兜底、多人同座。polygon 为必填字段。"""
 
 from __future__ import annotations
 
@@ -18,7 +18,12 @@ def test_point_in_polygon_outside():
 
 def test_point_in_polygon_needs_three_points():
     assert point_in_polygon((0.0, 0.0), [[0.0, 0.0], [1.0, 1.0]]) is False
-    assert point_in_polygon((0.0, 0.0), []) is False
+    try:
+        point_in_polygon((0.0, 0.0), [])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("空多边形应抛 ValueError")
 
 
 def test_polygon_center():
@@ -70,10 +75,11 @@ def test_assign_seats_multiple_people_same_seat():
     assert result == {"A1": [1, 2]}
 
 
-def test_assign_seats_without_polygon_uses_center():
+def test_assign_seats_skips_seat_without_polygon():
+    # 新契约：polygon 必填（见 docs/api.md）；只有 center 的座位不参与分配。
     layout = {"cameraId": "cam", "seats": [{"id": "A1", "center": [50.0, 50.0]}]}
     result = assign_seats(layout, [(1, (55.0, 55.0))], max_distance=150.0)
-    assert result == {"A1": [1]}
+    assert result == {}
 
 
 def test_assign_seats_empty_layout():

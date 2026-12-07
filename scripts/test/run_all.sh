@@ -14,8 +14,12 @@ else
 fi
 
 cd "$ROOT"
-echo "== pytest =="
+echo "== pytest: tests =="
 "$PY" -m pytest -c tests/pytest.ini tests
+
+echo ""
+echo "== pytest: backend/tests =="
+"$PY" -m pytest -c tests/pytest.ini backend/tests
 
 echo ""
 echo "== smoke =="

@@ -1,8 +1,8 @@
 # 测试报告
 
 - 负责人：成员7 林诗涵
-- 执行日期：2026-12-04
-- 基线：`57f6327`（含成员2 的检测/跟踪提交）
+- 执行日期：2026-12-07
+- 基线：`1c58fb4`（已合并成员2/3/5 的提交）
 - 状态：自动化测试已完成；真机与视觉精度待补
 
 ## 1. 执行环境
@@ -16,6 +16,7 @@
 | uvicorn | 0.44.0 |
 | pytest | 9.1.1 |
 | httpx | 0.28.1 |
+| numpy | 2.5.3 |
 | 数据源 | `mock`、`file`、临时 uvicorn |
 | 硬件 | CPU，无 GPU |
 
@@ -24,23 +25,27 @@
 ## 2. 结果汇总
 
 ```text
-61 passed, 9 warnings in ~1s
+196 passed
+tests/         100 passed
+backend/tests/  96 passed
 ```
 
 | 范围 | 数量 | 结果 |
 |---|---:|---|
-| `tests/unit/` | 49 | 全部通过 |
-| `tests/integration/` | 9 | 全部通过 |
+| `tests/unit/`（成员7） | 49 | 全部通过 |
+| `tests/integration/`（成员7） | 9 | 全部通过 |
 | `tests/test_member2_tracking.py` | 3 | 全部通过 |
-| **合计** | **61** | **0 失败** |
+| `tests/` 根目录成员3 回归 | 39 | 全部通过 |
+| `backend/tests/`（成员5） | 96 | 全部通过 |
+| **合计** | **196** | **0 失败** |
 
-9 条 warning 均为依赖库弃用提示（starlette/httpx、websockets），不影响功能。
+测试输出中的 warning 均为依赖库弃用提示（starlette/httpx、websockets），不影响功能。
 
 ## 3. 已覆盖
 
 | 模块 | 覆盖内容 |
 |---|---|
-| `vision/seat_mapping.py` | 点在多边形内/外、点数不足、中心点、最近邻兜底、阈值外不分配、多人同座 |
+| `vision/seat_mapping.py` | 多边形内/外、点数不足、最近邻兜底、阈值外不分配、多人同座；polygon 为必填字段 |
 | `vision/state_machine.py` | 确认/释放帧数、闪烁不切换、时间戳、置信度归零、未知座位 |
 | `vision/tracker.py` | IoU、ID 稳定、新目标 ID、丢失淘汰、只返回可见轨迹 |
 | `vision/detector.py` | `foot/center` 计算、MockDetector 可复现、YOLO 缺依赖提示 |
@@ -75,6 +80,10 @@
 | 测试依赖未锁定，不同环境解析到不兼容的 FastAPI/Starlette | `tests/requirements-dev.txt` 锁定 fastapi 0.141.1 / starlette 1.3.1 / httpx 0.28.1 / pytest 9.1.1 / uvicorn 0.44.0 |
 | `validate_state.py` 把 `true` 当作计数 1 | 增加 `_is_count`，显式拒绝 bool，并补回归测试 |
 | 合规文档称“画面不落盘”，但离线演示会生成 mp4 | `docs/compliance.md` 新增 3.1 节，区分在线服务与 `demo_tracking.py`，说明输出位置、授权、脱敏与删除要求 |
+| 合并 main 后成员5 的 SSE 首帧变为 `retry:` + `id:` + `event:` | SSE 测试改为跳过注释/`retry`/`id`，解析第一个完整事件块 |
+| 成员3 重构后无 `polygon` 的座位不再按中心点兜底 | 测试改为断言新契约（polygon 必填），并在测试与文档标注 |
+| 主干 `vision` 已依赖 numpy，测试环境未声明 | `tests/requirements-dev.txt` 补 `numpy==2.5.3` |
+| 测试入口割裂：`unittest discover` 不收集成员7 的 pytest 函数用例 | `scripts/test/run_all.sh` 同时运行 `tests/` 与 `backend/tests/`，运行手册同步更新 |
 
 ## 6. 未覆盖 / 待补
 
@@ -98,7 +107,11 @@
 
 ```bash
 pip install -r tests/requirements-dev.txt
+bash scripts/test/run_all.sh
+
+# 或分步执行
 python -m pytest -c tests/pytest.ini tests
+python -m pytest -c tests/pytest.ini backend/tests
 python tests/smoke.py
 python scripts/check_env.py
 python scripts/data/validate_config.py

@@ -32,6 +32,25 @@ def _wait_ready(base: str, timeout: float = 5.0) -> None:
     raise RuntimeError("uvicorn did not become ready")
 
 
+def _read_first_event(resp, timeout: float = 5.0) -> tuple[str | None, str | None]:
+    """跳过 retry/id/心跳注释，读到第一个完整事件块。"""
+    deadline = time.time() + timeout
+    event = None
+    data = None
+    while time.time() < deadline:
+        raw = resp.readline()
+        if not raw:
+            raise AssertionError("SSE stream closed before first event")
+        line = raw.decode("utf-8").strip()
+        if line.startswith("event:"):
+            event = line.split(":", 1)[1].strip()
+        elif line.startswith("data:"):
+            data = line.split(":", 1)[1].strip()
+        elif not line and (event or data):
+            return event, data
+    raise AssertionError("timed out waiting for first SSE event")
+
+
 def test_sse_first_event(monkeypatch, layout_file, settings):
     from backend.app.main import app
 
@@ -50,12 +69,11 @@ def test_sse_first_event(monkeypatch, layout_file, settings):
     try:
         _wait_ready(base)
         with urllib.request.urlopen(base + "/api/stream", timeout=5.0) as resp:
-            first = resp.readline().decode("utf-8").strip()
-            second = resp.readline().decode("utf-8").strip()
+            event, data = _read_first_event(resp)
 
-        assert first == "event: state"
-        assert second.startswith("data: ")
-        payload = json.loads(second[len("data: ") :])
+        assert event == "state"
+        assert data is not None
+        payload = json.loads(data)
         assert payload["version"] >= 1
         assert payload["stats"]["total"] == 4
     finally:
