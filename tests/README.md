@@ -2,6 +2,8 @@
 
 这套测试不需要摄像头、模型或 GPU，默认只依赖后端轻量环境。
 
+`tests/requirements-dev.txt` 已锁定验证过的版本组合（fastapi 0.141.1 / starlette 1.3.1 / httpx 0.28.1 / pytest 9.1.1 / uvicorn 0.44.0），避免不同环境解析到不兼容依赖。
+
 ## 安装
 
 ```bash
@@ -38,7 +40,7 @@ python tests/smoke.py
 
 | 目录 | 内容 |
 |---|---|
-| `tests/unit/` | 座位映射、状态机、跟踪器、快照、状态仓库、模拟器、检测器、数据源 |
+| `tests/unit/` | 座位映射、状态机、跟踪器、快照、状态仓库、模拟器、检测器、数据源、自检脱敏、state 校验 |
 | `tests/integration/` | API 契约、静态资源、file 数据源、坏文件容错、SSE 首事件 |
 | `tests/smoke.py` | 真实 uvicorn 的冒烟检查 |
 

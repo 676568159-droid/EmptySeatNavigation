@@ -11,6 +11,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def _is_count(value: object) -> bool:
+    """计数必须是整数；bool 是 int 的子类，要单独排除。"""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def validate(state: dict) -> list[str]:
     errors: list[str] = []
     seats = state.get("seats")
@@ -50,19 +55,26 @@ def validate(state: dict) -> list[str]:
             total = stats.get("total")
             free = stats.get("free")
             occupied_stat = stats.get("occupied")
-            if total != len(seats):
+            for name, value in (
+                ("total", total),
+                ("free", free),
+                ("occupied", occupied_stat),
+            ):
+                if not _is_count(value):
+                    errors.append(f"stats.{name}={value!r} 必须是整数")
+            if _is_count(total) and total != len(seats):
                 errors.append(f"stats.total={total} 与 seats 数量 {len(seats)} 不一致")
-            if occupied_stat != occupied:
+            if _is_count(occupied_stat) and occupied_stat != occupied:
                 errors.append(
                     f"stats.occupied={occupied_stat} 与实际占用 {occupied} 不一致"
                 )
             if (
-                all(isinstance(v, int) for v in (free, total, occupied_stat))
+                all(_is_count(v) for v in (free, total, occupied_stat))
                 and free + occupied_stat != total
             ):
                 errors.append("stats.free + stats.occupied != stats.total")
             rate = stats.get("occupancyRate")
-            if isinstance(rate, (int, float)) and total:
+            if isinstance(rate, (int, float)) and not isinstance(rate, bool) and total:
                 expected = occupied / total
                 if not math.isclose(float(rate), expected, rel_tol=1e-3, abs_tol=1e-3):
                     errors.append(

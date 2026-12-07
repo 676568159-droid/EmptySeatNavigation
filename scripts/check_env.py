@@ -13,6 +13,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.redact import mask_source  # noqa: E402
+
 OK = "PASS"
 WARN = "WARN"
 FAIL = "FAIL"
@@ -90,7 +95,8 @@ def main() -> int:
     print("")
     print("环境变量:")
     for key in ("SEAT_SOURCE", "SEAT_CONFIG", "STATE_FILE", "VIDEO_SOURCE", "VISION_FPS"):
-        print(f"  {key}={os.getenv(key, '(未设置)')}")
+        value = os.getenv(key)
+        print(f"  {key}={mask_source(value) if value else '(未设置)'}")
 
     print("")
     if failed:

@@ -10,6 +10,8 @@ import logging
 import threading
 import time
 
+from scripts.redact import mask_source
+
 from .detector import BaseDetector, MockDetector
 from .seat_mapping import assign_seats
 from .state_machine import SeatStateMachine
@@ -91,12 +93,16 @@ class CanteenPipeline:
 
         cap = cv2.VideoCapture(self.video_source)
         if not cap.isOpened():
-            log.error("cannot open video source %r", self.video_source)
+            log.error("cannot open video source %s", mask_source(self.video_source))
             self._run_mock()
             return
 
         interval = 1.0 / self.fps
-        log.info("vision started: source=%r fps=%.1f", self.video_source, self.fps)
+        log.info(
+            "vision started: source=%s fps=%.1f",
+            mask_source(self.video_source),
+            self.fps,
+        )
         try:
             while not self._stop.is_set():
                 t0 = time.time()

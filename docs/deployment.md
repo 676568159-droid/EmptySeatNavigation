@@ -172,6 +172,7 @@ BASE=http://127.0.0.1:8000 scripts/demo/preflight_check.sh
 - 服务默认绑定 `127.0.0.1`，不要直接暴露公网。
 - 后端 CORS 为 `*` 且无鉴权，仅适合课程演示/内网。
 - RTSP 账号密码不要写进 Git，使用环境变量。
+- `scripts/check_env.py` 和视觉日志会把 `rtsp://user:pass@host` 脱敏为 `rtsp://***@host`，但不要把带凭据的完整 URL 贴到公开文档或截图里。
 - 不建议保存原始视频；合规要求见 `docs/compliance.md`。
 
 ## 13. 答辩机器清单

@@ -12,6 +12,7 @@
 | 操作系统 | Linux |
 | Python | 3.14.8 |
 | fastapi | 0.141.1 |
+| starlette | 1.3.1 |
 | uvicorn | 0.44.0 |
 | pytest | 9.1.1 |
 | httpx | 0.28.1 |
@@ -23,17 +24,17 @@
 ## 2. 结果汇总
 
 ```text
-54 passed, 8 warnings in ~1s
+61 passed, 9 warnings in ~1s
 ```
 
 | 范围 | 数量 | 结果 |
 |---|---:|---|
-| `tests/unit/` | 42 | 全部通过 |
+| `tests/unit/` | 49 | 全部通过 |
 | `tests/integration/` | 9 | 全部通过 |
 | `tests/test_member2_tracking.py` | 3 | 全部通过 |
-| **合计** | **54** | **0 失败** |
+| **合计** | **61** | **0 失败** |
 
-8 条 warning 均为依赖库弃用提示（starlette/httpx、websockets），不影响功能。
+9 条 warning 均为依赖库弃用提示（starlette/httpx、websockets），不影响功能。
 
 ## 3. 已覆盖
 
@@ -49,6 +50,8 @@
 | API | health、config、state、stats、静态资源、404、版本递增 |
 | file 模式 | 合法状态更新、坏文件保留上一个快照 |
 | SSE | 首事件为 `event: state`，payload 含 stats/version |
+| `scripts/check_env.py` | 环境变量输出脱敏：`rtsp://user:pass@host` 打印为 `rtsp://***@host` |
+| `scripts/data/validate_state.py` | 布尔计数（`total: true`）被拒绝、统计一致性 |
 
 ## 4. 关键结论
 
@@ -68,6 +71,10 @@
 | 没有假 RTSP，vision 模式难联调 | 新增 `scripts/replay/*.sh` |
 | 座位配置/状态文件无校验 | 新增 `scripts/data/validate_config.py`、`validate_state.py` |
 | `smoke.py` 固定端口、断言中文文案 | 暂保留原脚本；新增 pytest 测试覆盖契约，后续可再改 smoke |
+| `check_env.py` 原样打印 `VIDEO_SOURCE`，RTSP 账号密码会泄露 | 新增 `scripts/redact.py` 脱敏，`check_env` 与 `vision/pipeline.py` 日志统一调用，并补输出测试 |
+| 测试依赖未锁定，不同环境解析到不兼容的 FastAPI/Starlette | `tests/requirements-dev.txt` 锁定 fastapi 0.141.1 / starlette 1.3.1 / httpx 0.28.1 / pytest 9.1.1 / uvicorn 0.44.0 |
+| `validate_state.py` 把 `true` 当作计数 1 | 增加 `_is_count`，显式拒绝 bool，并补回归测试 |
+| 合规文档称“画面不落盘”，但离线演示会生成 mp4 | `docs/compliance.md` 新增 3.1 节，区分在线服务与 `demo_tracking.py`，说明输出位置、授权、脱敏与删除要求 |
 
 ## 6. 未覆盖 / 待补
 
