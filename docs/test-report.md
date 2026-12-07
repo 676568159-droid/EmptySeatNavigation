@@ -3,7 +3,7 @@
 - 负责人：成员7 林诗涵
 - 执行日期：2026-12-07
 - 基线：`1c58fb4`（main）+ `feat/m7-delivery`（P0/P1）
-- 状态：自动化测试与短时延迟测量已完成；真机、长跑与视觉精度待补
+- 状态：自动化测试、并发限流与 30 分钟稳定性长跑已完成；真机与视觉精度待补
 
 ## 1. 执行环境
 
@@ -25,19 +25,19 @@
 ## 2. 结果汇总
 
 ```text
-205 passed
-tests/         109 passed
+207 passed
+tests/         111 passed
 backend/tests/  96 passed
 ```
 
 | 范围 | 数量 | 结果 |
 |---|---:|---|
 | `tests/unit/`（成员7） | 49 | 全部通过 |
-| `tests/integration/`（成员7） | 18 | 全部通过 |
+| `tests/integration/`（成员7） | 20 | 全部通过 |
 | `tests/test_member2_tracking.py` | 3 | 全部通过 |
 | `tests/` 根目录成员3 回归 | 39 | 全部通过 |
 | `backend/tests/`（成员5） | 96 | 全部通过 |
-| **合计** | **205** | **0 失败** |
+| **合计** | **207** | **0 失败** |
 
 测试输出中的 warning 均为依赖库弃用提示（starlette/httpx、websockets），不影响功能。
 
@@ -60,7 +60,7 @@ backend/tests/  96 passed
 | `/api/source`（跨层） | mock/file/vision 三种 `detail`；`simulated` 标记；vision 初始化失败降级为 mock 时暴露 `fallbackReason` |
 | `/api/history`（跨层） | 字段契约、`limit`、`since` 按版本过滤、`items` 与 `/api/state` 同构 |
 | `/api/metrics`（跨层） | JSON 字段、Prometheus 文本、根路径 `/metrics`、`store/config/sse` 摘要 |
-| SSE 补强（跨层） | 首帧 `retry:` + `id:` + `event: state`、`Last-Event-ID` 补发、超过 `SSE_MAX_CLIENTS` 返回 503 + `Retry-After: 5` |
+| SSE 补强（跨层） | 首帧 `retry:` + `id:` + `event: state`、`Last-Event-ID` 补发、超过 `SSE_MAX_CLIENTS` 返回 503 + `Retry-After: 5`、8 客户端并发、慢客户端不阻塞发布 |
 | 降级语义（跨层） | file 状态文件缺失时 `/api/health` 与 `/api/source` 同为 degraded；文件恢复后回到 ok |
 
 ## 4. 关键结论
@@ -90,7 +90,9 @@ backend/tests/  96 passed
 | 主干 `vision` 已依赖 numpy，测试环境未声明 | `tests/requirements-dev.txt` 补 `numpy==2.5.3` |
 | 测试入口割裂：`unittest discover` 不收集成员7 的 pytest 函数用例 | `scripts/test/run_all.sh` 同时运行 `tests/` 与 `backend/tests/`，运行手册同步更新 |
 
-## 6. 延迟测量（短时）
+## 6. 性能与稳定性（P2）
+
+### 6.1 延迟测量（短时）
 
 - 执行日期：2026-12-07
 - 环境：Linux / CPU / 本机回环；`mock` 数据源；不经过真实摄像头与浏览器渲染
@@ -118,6 +120,40 @@ python -m backend.tools.latency_probe --url http://127.0.0.1:8765 --seconds 10 -
 2. `max=53.2 ms` 出现在首条事件（连接建立/预热），不具代表性；稳态 p95 为 0.6 ms。
 3. 本结果只证明「后端发布 → SSE 传输」在本机回环下通畅；真实摄像头采集、YOLO 推理与浏览器渲染延迟需在真机上另测（见第 7 节）。
 
+### 6.2 并发与限流
+
+| 场景 | 执行方式 | 结果 |
+|---|---|---|
+| 8 个 SSE 客户端同时连接 | 真实 uvicorn + 8 线程同时订阅 | 8/8 收到 `event: state`，无错误 |
+| 超过连接上限 | `SSE_MAX_CLIENTS=1`，再开第二条连接 | 返回 503 + `Retry-After: 5` |
+| 慢客户端不拖垮发布 | 客户端只读状态行后不再读，发布间隔 0.02 s | `/api/state.version` 持续递增，普通客户端仍能收到事件 |
+| 断线重连补发 | 带 `Last-Event-ID` 重连 | 首条事件 `id` > 断点版本，且版本递增 |
+
+说明：慢客户端由 `StateStore` 的有界订阅队列（`SSE_QUEUE_SIZE`）合并丢帧，发布循环不等待任何连接。
+
+### 6.3 30 分钟稳定性长跑（PF-03）
+
+- 执行日期：2026-12-07
+- 命令：`python scripts/test/stability_probe.py --seconds 1800 --interval 10 --sse-every 60`
+- 环境：Linux / CPU / 本机回环；`mock` 数据源；`PUSH_INTERVAL=0.5`；每 10 s 采样，每 60 s 做一次 SSE/断线重连抽检
+
+| 指标 | 结果 |
+|---|---:|
+| 运行时长 | 1800.8 s |
+| 采样点 | 180 |
+| RSS 起始 / 结束 | 51,100 / 57,312 kB |
+| RSS 峰值 | 57,316 kB |
+| RSS 全程增量 | +6,212 kB（≈ +6.1 MB） |
+| 后 18 分钟增量 | ≈ +0.6 MB（56.7 → 57.3 MB，进入平台期） |
+| 版本连续性 | 单调递增，无回退 |
+| 发布总数增量 | 3,580 条（≈ 2 条/秒） |
+| `degraded` 采样 | 0 |
+| SSE 抽检 | 30 / 30 通过 |
+| 断线重连抽检 | 30 / 30 通过 |
+| 服务端发布延迟 p95 最大值 | 1.284 ms |
+
+结论：30 分钟内发布循环、版本号、SSE 推送与断线补发均正常；RSS 在启动后前约 10 分钟上升约 5.7 MB，随后 20 分钟基本持平（±0.6 MB），未观察到持续增长。`mock` 数据源不包含 YOLO/OpenCV 的模型与帧缓冲，真实视觉链路的长时间内存仍需在答辩机器上复测。
+
 ## 7. 未覆盖 / 待补
 
 | 项 | 原因 | 责任 |
@@ -126,7 +162,7 @@ python -m backend.tools.latency_probe --url http://127.0.0.1:8765 --seconds 10 -
 | YOLO mAP / MOTA | 需要标注集和训练环境 | 成员2/4 |
 | 前端视觉与交互 | 需要浏览器人工走查 | 成员6 |
 | 多摄像头并发 | 当前单机单路为主 | 成员5/成员7 林诗涵 |
-| 长时间运行内存 | 需要 30 分钟以上跑机 | 成员7 林诗涵 |
+| 真实视觉链路长时间内存 | `mock` 已完成 30 分钟长跑；YOLO/OpenCV 需答辩机器复测 | 成员7 林诗涵 |
 | 真机部署 | 需要答辩机器/摄像头 | 成员7 林诗涵 |
 
 ## 8. 风险与建议

@@ -40,6 +40,10 @@ bash scripts/test/run_all.sh
 
 # 原有冒烟测试（真实起 uvicorn）
 python tests/smoke.py
+
+# 稳定性长跑（默认 30 分钟，对应 PF-03）
+python scripts/test/stability_probe.py --seconds 60    # 先冒烟
+python scripts/test/stability_probe.py --seconds 1800 --json-out /tmp/stability.json
 ```
 
 ## 覆盖范围
@@ -47,7 +51,7 @@ python tests/smoke.py
 | 目录 | 内容 |
 |---|---|
 | `tests/unit/` | 座位映射、状态机、跟踪器、快照、状态仓库、模拟器、检测器、数据源、自检脱敏、state 校验 |
-| `tests/integration/` | API 契约、静态资源、file 数据源、坏文件容错、SSE 首事件 |
+| `tests/integration/` | API 契约、静态资源、file 数据源、坏文件容错；`/api/source`、`/api/history`、`/api/metrics`；SSE 首帧/补发/503/多客户端/慢客户端 |
 | `tests/smoke.py` | 真实 uvicorn 的冒烟检查 |
 
 ## 约定
@@ -62,3 +66,4 @@ python tests/smoke.py
 - 没有真实食堂录像，检测精度不在本套测试的断言范围内。
 - 视觉模块只测纯逻辑（映射、状态机、跟踪、Mock 检测器），YOLO 推理需要成员2/3 的评测数据。
 - 前端只测静态资源可访问，页面视觉与交互由成员6 验证。
+- 长跑稳定性在 `mock` + 本机回环下执行；真实摄像头/YOLO 的长时间占用需在答辩机器上另测。

@@ -110,6 +110,8 @@
 | PF-03 | 连续运行 30 分钟 | 内存无持续增长 |
 | PF-04 | 4 路并发（vision） | 记录 CPU/GPU/延迟，不设硬指标 |
 
+执行方式：PF-01/02 见 `docs/test-report.md` 6.1；PF-03 用 `python scripts/test/stability_probe.py --seconds 1800`，结果见 6.3；PF-04 的多客户端/限流部分见 6.2，真实 4 路 vision 并发仍需在答辩机器上补测。
+
 ## 7. 缺陷分级
 
 | 级别 | 定义 | 处理 |

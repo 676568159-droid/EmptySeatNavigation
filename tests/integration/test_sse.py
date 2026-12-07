@@ -144,6 +144,59 @@ def test_sse_replays_after_last_event_id(monkeypatch, layout_file, settings):
     assert ids == sorted(ids)
 
 
+def test_sse_supports_multiple_concurrent_clients(monkeypatch, layout_file, settings):
+    with _running_app(monkeypatch, layout_file, settings) as base:
+        versions: list[int] = []
+        errors: list[BaseException] = []
+
+        def reader() -> None:
+            try:
+                with urllib.request.urlopen(base + "/api/stream", timeout=5.0) as resp:
+                    lines = _read_event_lines(resp)
+                data_line = next(line for line in lines if line.startswith("data:"))
+                versions.append(json.loads(data_line.split(":", 1)[1].strip())["version"])
+            except BaseException as exc:  # noqa: BLE001
+                errors.append(exc)
+
+        threads = [threading.Thread(target=reader) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10.0)
+
+        assert not errors, errors
+        assert len(versions) == 8
+        assert all(version >= 1 for version in versions)
+
+
+def test_sse_slow_client_does_not_block_publish(monkeypatch, layout_file, settings):
+    """不读数据的客户端只会自己丢帧，不能拖住发布循环和其他客户端。"""
+    with _running_app(
+        monkeypatch, layout_file, settings, push_interval=0.02
+    ) as base:
+        port = int(base.rsplit(":", 1)[1])
+        slow = socket.create_connection(("127.0.0.1", port), timeout=5.0)
+        slow.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024)
+        try:
+            slow.sendall(
+                b"GET /api/stream HTTP/1.1\r\n"
+                b"Host: 127.0.0.1\r\n"
+                b"Accept: text/event-stream\r\n\r\n"
+            )
+            slow.recv(128)  # 只读状态行，之后故意不再读
+
+            first = _get_json(base, "/api/state")["version"]
+            time.sleep(1.0)
+            second = _get_json(base, "/api/state")["version"]
+            assert second > first, "慢客户端把发布循环拖住了"
+
+            with urllib.request.urlopen(base + "/api/stream", timeout=5.0) as resp:
+                lines = _read_event_lines(resp)
+            assert any(line.startswith("data:") for line in lines)
+        finally:
+            slow.close()
+
+
 def test_sse_returns_503_over_client_limit(monkeypatch, layout_file, settings):
     from backend.app import routes
     from backend.app.sse import ClientLimiter
