@@ -185,9 +185,16 @@ def _segment_distance(point: np.ndarray, a: np.ndarray, b: np.ndarray) -> float:
 
 
 def point_in_polygon(point: Any, polygon: Any, *, boundary_tol: float = 1e-9) -> bool:
-    """射线法判断点是否在多边形内（包含边界，边界由距离容差判定）。"""
+    """射线法判断点是否在多边形内（包含边界，边界由距离容差判定）。
+
+    兼容旧接口：无效/少于 3 个顶点的多边形返回 ``False``，不抛异常。
+    需要严格校验配置时，使用 :class:`Seat` / :class:`SeatMap` 构造器。
+    """
     p = _as_point(point)
-    poly = _points_array(polygon, name="polygon")
+    try:
+        poly = _points_array(polygon, name="polygon")
+    except (TypeError, ValueError):
+        return False
     if len(poly) < 3:
         return False
 
@@ -1353,11 +1360,15 @@ def assign_seats(
     与仓库原实现保持同一签名和返回结构：
     ``{seat_id: [track_id, ...]}``，只返回有人的座位。
 
-    相比原版做了两点增强，但不改变调用方式：
+    兼容规则：
 
-    1. 每个 track 只归属一个座位，避免一个轨迹重复占多个座；
-    2. 先按「多边形命中优先 → 中心距离最近」确定主座位；同一座位多人时
-       仍保留全部 track，占用取“或”，置信度由 pipeline 取最大值。
+    1. 有有效 polygon：先判断脚点是否落在多边形内；
+    2. 未命中或无 polygon：在 ``max_distance`` 内按 ``center`` 兜底；
+    3. ``polygon`` 和 ``center`` 至少提供一个，两者都没有才跳过座位。
+       顶点不足 3 个的 polygon 视为“无 polygon”，仍可用 center 兜底。
+
+    相比原版保留的增强：每个 track 只归属一个座位；同一座位多人时仍
+    保留全部 track，占用取“或”，置信度由 pipeline 取最大值。
 
     ``layout`` 使用 ``config/seats.json`` 的格式；``points`` 为
     ``[(track_id, (x, y)), ...]``，坐标单位是原图像素。
@@ -1371,19 +1382,43 @@ def assign_seats(
     if not materialized_points:
         return {}
 
-    prepared: list[tuple[str, np.ndarray, np.ndarray, float]] = []
+    prepared: list[tuple[str, np.ndarray | None, np.ndarray, float]] = []
     for seat in seats:
         seat_id = str(seat.get("id", ""))
-        polygon = seat.get("polygon") or []
-        if not seat_id or len(polygon) < 3:
+        if not seat_id:
             continue
-        poly = np.asarray(polygon, dtype=np.float64)
+
+        polygon = seat.get("polygon") or []
+        poly: np.ndarray | None = None
+        area = 0.0
+        if len(polygon) >= 3:
+            try:
+                candidate = np.asarray(polygon, dtype=np.float64)
+            except (TypeError, ValueError):
+                candidate = None
+            if (
+                candidate is not None
+                and candidate.ndim == 2
+                and candidate.shape[1] == 2
+                and np.isfinite(candidate).all()
+            ):
+                poly = candidate
+                area = _polygon_area(candidate)
+
         center = seat.get("center")
+        c: np.ndarray | None = None
         if center and len(center) >= 2:
-            c = np.asarray(center[:2], dtype=np.float64)
-        else:
+            try:
+                candidate_center = np.asarray(center[:2], dtype=np.float64).reshape(2)
+            except (TypeError, ValueError):
+                candidate_center = None
+            if candidate_center is not None and np.isfinite(candidate_center).all():
+                c = candidate_center
+        if c is None and poly is not None:
             c = _polygon_centroid(poly)
-        prepared.append((seat_id, poly, c, _polygon_area(poly)))
+        if c is None:
+            continue
+        prepared.append((seat_id, poly, c, area))
     if not prepared:
         return {}
 
@@ -1398,7 +1433,7 @@ def assign_seats(
 
         hits: list[tuple[float, float, int]] = []
         for seat_index, (_, poly, center, area) in enumerate(prepared):
-            if point_in_polygon(p, poly):
+            if poly is not None and point_in_polygon(p, poly):
                 hits.append((area, float(np.linalg.norm(p - center)), seat_index))
         if hits:
             _, distance, seat_index = min(hits)
@@ -1410,7 +1445,9 @@ def assign_seats(
             center_distance = float(np.linalg.norm(p - center))
             if center_distance > max_distance:
                 continue
-            polygon_distance = point_polygon_distance(p, poly)
+            polygon_distance = (
+                point_polygon_distance(p, poly) if poly is not None else float("inf")
+            )
             score = (center_distance, polygon_distance, seat_index)
             if best is None or score[:2] < best[:2]:
                 best = score

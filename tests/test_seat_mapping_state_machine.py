@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import unittest
 
-from vision.seat_mapping import assign_seats
+from vision.seat_mapping import assign_seats, point_in_polygon
 from vision.state_machine import (
     SeatState,
     SeatStateMachine,
@@ -59,6 +59,27 @@ class SeatMappingTests(unittest.TestCase):
             ]
         }
         self.assertEqual(assign_seats(layout, []), {})
+
+    def test_assign_seats_center_only_falls_back(self) -> None:
+        layout = {"seats": [{"id": "A1", "center": [5, 5]}]}
+        self.assertEqual(assign_seats(layout, [(1, (5, 100))]), {"A1": [1]})
+        self.assertEqual(assign_seats(layout, [(1, (5, 400))], max_distance=10.0), {})
+
+    def test_short_polygon_uses_center_fallback(self) -> None:
+        layout = {
+            "seats": [
+                {
+                    "id": "A1",
+                    "polygon": [[0, 0], [1, 0]],
+                    "center": [5, 5],
+                }
+            ]
+        }
+        self.assertEqual(assign_seats(layout, [(1, (5, 100))]), {"A1": [1]})
+
+    def test_point_in_polygon_invalid_returns_false(self) -> None:
+        self.assertFalse(point_in_polygon((0, 0), []))
+        self.assertFalse(point_in_polygon((0, 0), [[0, 0], [1, 0]]))
 
 
 class StateMachineCompatibilityTests(unittest.TestCase):
