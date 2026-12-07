@@ -17,6 +17,18 @@ check() {
   fi
 }
 
+# 跳过 retry/id/空行/注释，解析第一个完整事件块，避免首帧顺序变化导致误报
+sse_first_event_ok() {
+  local stream
+  stream="$(curl --max-time 3 -sN "$BASE/api/stream" || true)"
+  awk '
+    /^[[:space:]]*$/ { if (found) exit 0; next }
+    /^:/ { next }
+    /^event:[[:space:]]*state[[:space:]]*$/ { found = 1 }
+    END { exit(found ? 0 : 1) }
+  ' <<< "$stream"
+}
+
 echo "检查地址: $BASE"
 echo ""
 
@@ -24,7 +36,7 @@ check "健康检查 /healthz" curl -fsS "$BASE/healthz"
 check "API 健康 /api/health" curl -fsS "$BASE/api/health"
 check "座位布局 /api/config" curl -fsS "$BASE/api/config"
 check "当前状态 /api/state" curl -fsS "$BASE/api/state"
-check "SSE 首事件" bash -c "curl --max-time 3 -sN '$BASE/api/stream' | head -n 2 | grep -q 'event: state'"
+check "SSE 首事件" sse_first_event_ok
 check "首页" curl -fsS "$BASE/"
 
 echo ""

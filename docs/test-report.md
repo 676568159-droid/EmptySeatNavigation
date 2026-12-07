@@ -2,7 +2,7 @@
 
 - 负责人：成员7 林诗涵
 - 执行日期：2026-12-07
-- 基线：`1c58fb4`（main）+ `feat/m7-delivery`（P0/P1）
+- 基线：`7224608`（main，含 #8）+ `feat/m7-delivery`（P0/P1/P2）
 - 状态：自动化测试、并发限流与 30 分钟稳定性长跑已完成；真机与视觉精度待补
 
 ## 1. 执行环境
@@ -25,19 +25,19 @@
 ## 2. 结果汇总
 
 ```text
-207 passed
-tests/         111 passed
+212 passed
+tests/         116 passed
 backend/tests/  96 passed
 ```
 
 | 范围 | 数量 | 结果 |
 |---|---:|---|
-| `tests/unit/`（成员7） | 49 | 全部通过 |
-| `tests/integration/`（成员7） | 20 | 全部通过 |
+| `tests/unit/`（成员7） | 50 | 全部通过 |
+| `tests/integration/`（成员7） | 21 | 全部通过 |
 | `tests/test_member2_tracking.py` | 3 | 全部通过 |
-| `tests/` 根目录成员3 回归 | 39 | 全部通过 |
+| `tests/` 根目录成员3 回归 | 42 | 全部通过 |
 | `backend/tests/`（成员5） | 96 | 全部通过 |
-| **合计** | **207** | **0 失败** |
+| **合计** | **212** | **0 失败** |
 
 测试输出中的 warning 均为依赖库弃用提示（starlette/httpx、websockets），不影响功能。
 
@@ -45,7 +45,7 @@ backend/tests/  96 passed
 
 | 模块 | 覆盖内容 |
 |---|---|
-| `vision/seat_mapping.py` | 多边形内/外、点数不足、最近邻兜底、阈值外不分配、多人同座；polygon 为必填字段 |
+| `vision/seat_mapping.py` | 多边形内/外、无效/短 polygon 返回 `False`、center 兜底（含 center-only 座位）、阈值外不分配、多人同座 |
 | `vision/state_machine.py` | 确认/释放帧数、闪烁不切换、时间戳、置信度归零、未知座位 |
 | `vision/tracker.py` | IoU、ID 稳定、新目标 ID、丢失淘汰、只返回可见轨迹 |
 | `vision/detector.py` | `foot/center` 计算、MockDetector 可复现、YOLO 缺依赖提示 |
@@ -86,7 +86,8 @@ backend/tests/  96 passed
 | `validate_state.py` 把 `true` 当作计数 1 | 增加 `_is_count`，显式拒绝 bool，并补回归测试 |
 | 合规文档称“画面不落盘”，但离线演示会生成 mp4 | `docs/compliance.md` 新增 3.1 节，区分在线服务与 `demo_tracking.py`，说明输出位置、授权、脱敏与删除要求 |
 | 合并 main 后成员5 的 SSE 首帧变为 `retry:` + `id:` + `event:` | SSE 测试改为跳过注释/`retry`/`id`，解析第一个完整事件块 |
-| 成员3 重构后无 `polygon` 的座位不再按中心点兜底 | 测试改为断言新契约（polygon 必填），并在测试与文档标注 |
+| 成员3 曾移除无 `polygon` 座位的中心点兜底 | #8 恢复兼容后，测试改为断言 center-only 与短 polygon 均按 `center` 兜底；严格的 `Seat`/`SeatMap` 校验仍要求 polygon |
+| `preflight_check.sh` 只看 SSE 前两行，首帧为 `retry:` 时误报 | 跳过 `retry`/`id`/空行/注释，解析第一个完整事件块，并补端到端回归测试 |
 | 主干 `vision` 已依赖 numpy，测试环境未声明 | `tests/requirements-dev.txt` 补 `numpy==2.5.3` |
 | 测试入口割裂：`unittest discover` 不收集成员7 的 pytest 函数用例 | `scripts/test/run_all.sh` 同时运行 `tests/` 与 `backend/tests/`，运行手册同步更新 |
 

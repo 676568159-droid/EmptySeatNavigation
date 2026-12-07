@@ -7,11 +7,15 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import socket
+import subprocess
+import sys
 import threading
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import pytest
 import uvicorn
@@ -195,6 +199,26 @@ def test_sse_slow_client_does_not_block_publish(monkeypatch, layout_file, settin
             assert any(line.startswith("data:") for line in lines)
         finally:
             slow.close()
+
+
+def test_preflight_check_passes_sse_entry(monkeypatch, layout_file, settings):
+    """答辩前检查不能因首帧多了 retry/id 而误报 SSE 失败。"""
+    if sys.platform.startswith("win"):
+        pytest.skip("preflight_check.sh 需要 bash")
+
+    root = Path(__file__).resolve().parents[2]
+    with _running_app(monkeypatch, layout_file, settings) as base:
+        result = subprocess.run(
+            ["bash", "scripts/demo/preflight_check.sh"],
+            cwd=root,
+            env={**os.environ, "BASE": base},
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "PASS  SSE 首事件" in result.stdout, output
 
 
 def test_sse_returns_503_over_client_limit(monkeypatch, layout_file, settings):
