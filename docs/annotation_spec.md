@@ -46,7 +46,9 @@ class_id x_center y_center width height
 | 版本 | 目录 | 说明 |
 | --- | --- | --- |
 | v1 | `data/datasets/v1/` | 原始划分数据集：train / val / test，比例 7:2:1 |
-| v2 | `data/datasets/v2/` | 在 v1 训练集上增强：亮度、对比度、水平翻转；val/test 不增强 |
+| v2 | `data/datasets/v2/` | train 在 v1 基础上增强（亮度、对比度、水平翻转）；val / test 从 v1 原样复制、不增强 |
+
+评测时统一使用 v2 目录下的 `val`、`test`，保证验证集与测试集口径一致；v1 的 val/test 仅作留档。
 
 ## 6. 增强与标注对应关系
 
