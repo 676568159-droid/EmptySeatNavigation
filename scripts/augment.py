@@ -3,7 +3,10 @@
 - 仅对训练集做增强：亮度、对比度、水平翻转；水平翻转时同步修正 YOLO
   标注框的 x_center（1 - x_center）。
 - 验证集 / 测试集不增强，从 v1 原样复制到 v2，保证评测口径一致。
-- 训练集图片若缺少标注，直接判失败并以非零退出码结束，不伪造空标注。
+- 输入校验前置：train/val/test 目录与每张图片的同名标注必须存在
+  （真实存在的空 .txt 表示图中无人，合法）；缺失则非零退出，不伪造空标注。
+- 路径安全：源目录与输出目录重叠（相同、互为上下级或包含）时直接拒绝，
+  任何失败路径都不会删除输入；--force 也只清理输出目录下的 split 子目录。
 
 目录约定（YOLO 风格）：
     输入: src_root/<split>/images, src_root/<split>/labels
@@ -32,6 +35,65 @@ DEFAULT_SRC = os.path.join(BASE_DIR, "data", "datasets", "v1")
 DEFAULT_DST = os.path.join(BASE_DIR, "data", "datasets", "v2")
 
 
+def _real(path: str) -> str:
+    return os.path.realpath(os.path.abspath(path))
+
+
+def _is_subpath(child: str, parent: str) -> bool:
+    """child 是否等于 parent 或位于 parent 之内（按绝对/解析路径）。"""
+    child_r, parent_r = _real(child), _real(parent)
+    if child_r == parent_r:
+        return True
+    return child_r.startswith(parent_r.rstrip(os.sep) + os.sep)
+
+
+def _overlap(src_root: str, dst_root: str) -> bool:
+    """源与输出是否存在路径重叠（任一方向互为包含或相等）。"""
+    return _is_subpath(src_root, dst_root) or _is_subpath(dst_root, src_root)
+
+
+def _list_images(img_dir: str):
+    return [f for f in os.listdir(img_dir) if f.lower().endswith(IMG_EXTS)]
+
+
+def _validate_split(src_root: str, split: str):
+    """校验某个 split 的图片目录与标注齐全。
+
+    返回 (图片文件名列表, 错误信息列表)。标注缺失计入错误；空 .txt 合法。
+    """
+    src_img = os.path.join(src_root, split, "images")
+    src_label = os.path.join(src_root, split, "labels")
+    errors = []
+
+    if not os.path.isdir(src_img):
+        errors.append(f"{split} 图片目录不存在: {src_img}")
+        return [], errors
+    if not os.path.isdir(src_label):
+        errors.append(f"{split} 标注目录不存在: {src_label}")
+        return [], errors
+
+    images = sorted(_list_images(src_img))
+    if not images:
+        errors.append(f"{split} 图片目录为空: {src_img}")
+
+    missing = []
+    for fname in images:
+        base, _ = os.path.splitext(fname)
+        if not os.path.exists(os.path.join(src_label, base + ".txt")):
+            missing.append(fname)
+    if missing:
+        errors.append(f"{split} 有 {len(missing)} 张图片缺少标注: " + ", ".join(missing[:20]))
+    return images, errors
+
+
+def _clean_output(dst_root: str) -> None:
+    """--force 重建：只删除输出目录下的 split 子目录，不触碰其他文件。"""
+    for split in SPLITS:
+        p = os.path.join(dst_root, split)
+        if os.path.exists(p):
+            shutil.rmtree(p)
+
+
 def _flip_label(label_path: str, out_path: str) -> None:
     """水平翻转标注：x_center 取 1 - x_center，其余字段不变。"""
     lines_out = []
@@ -50,8 +112,8 @@ def _flip_label(label_path: str, out_path: str) -> None:
         f.write("\n".join(lines_out))
 
 
-def _copy_split(src_root: str, dst_root: str, split: str) -> None:
-    """原样复制某个 split 的图片与标注（用于 val/test）。"""
+def _copy_split(src_root: str, dst_root: str, split: str, images: list) -> None:
+    """原样复制某个 split 的图片与标注（调用前已校验标注齐全）。"""
     src_img = os.path.join(src_root, split, "images")
     src_label = os.path.join(src_root, split, "labels")
     dst_img = os.path.join(dst_root, split, "images")
@@ -59,19 +121,11 @@ def _copy_split(src_root: str, dst_root: str, split: str) -> None:
     os.makedirs(dst_img, exist_ok=True)
     os.makedirs(dst_label, exist_ok=True)
 
-    if not os.path.isdir(src_img):
-        print(f"[提示] {split} 无图片目录，跳过复制: {src_img}")
-        return
-
-    for fname in sorted(os.listdir(src_img)):
-        if not fname.lower().endswith(IMG_EXTS):
-            continue
+    for fname in images:
         shutil.copy(os.path.join(src_img, fname), dst_img)
         base, _ = os.path.splitext(fname)
-        label_file = base + ".txt"
-        src_lab = os.path.join(src_label, label_file)
-        if os.path.exists(src_lab):
-            shutil.copy(src_lab, os.path.join(dst_label, label_file))
+        shutil.copy(os.path.join(src_label, base + ".txt"),
+                    os.path.join(dst_label, base + ".txt"))
 
 
 def augment_one(img_path: str, label_path: str, out_img_dir: str,
@@ -98,7 +152,7 @@ def augment_one(img_path: str, label_path: str, out_img_dir: str,
     _flip_label(label_path, os.path.join(out_label_dir, f"{base_name}_flip.txt"))
 
 
-def augment_train(src_root: str, dst_root: str) -> int:
+def _augment_train(src_root: str, dst_root: str, train_images: list) -> int:
     src_img = os.path.join(src_root, "train", "images")
     src_label = os.path.join(src_root, "train", "labels")
     dst_img = os.path.join(dst_root, "train", "images")
@@ -106,35 +160,13 @@ def augment_train(src_root: str, dst_root: str) -> int:
     os.makedirs(dst_img, exist_ok=True)
     os.makedirs(dst_label, exist_ok=True)
 
-    if not os.path.isdir(src_img):
-        print("[错误] 未找到训练集图片目录，请先运行 split_dataset.py。")
-        return 1
-
-    # 先校验训练集标注齐全，缺失直接失败，不伪造空标注
-    missing = []
-    for fname in sorted(os.listdir(src_img)):
-        if not fname.lower().endswith(IMG_EXTS):
-            continue
-        base, _ = os.path.splitext(fname)
-        if not os.path.exists(os.path.join(src_label, base + ".txt")):
-            missing.append(fname)
-    if missing:
-        print(f"[错误] {len(missing)} 张训练图片缺少标注：")
-        for f in missing[:20]:
-            print(f"       - {f}")
-        return 1
-
-    count = 0
-    for fname in sorted(os.listdir(src_img)):
-        if not fname.lower().endswith(IMG_EXTS):
-            continue
+    for fname in train_images:
         base, _ = os.path.splitext(fname)
         augment_one(os.path.join(src_img, fname),
                     os.path.join(src_label, base + ".txt"),
                     dst_img, dst_label, base)
-        count += 1
 
-    print(f"[完成] 增强 {count} 张训练样本 -> {dst_img}")
+    print(f"[完成] 增强 {len(train_images)} 张训练样本 -> {dst_img}")
     return 0
 
 
@@ -147,20 +179,48 @@ def main() -> int:
     parser.add_argument("--src-root", default=DEFAULT_SRC)
     parser.add_argument("--dst-root", default=DEFAULT_DST)
     parser.add_argument("--force", action="store_true",
-                        help="输出目录已存在时先清空 train/val/test 再重建")
+                        help="输出目录已存在时只清空 train/val/test 子目录再重建")
     args = parser.parse_args()
 
-    if args.force and os.path.exists(args.dst_root):
-        shutil.rmtree(args.dst_root)
+    src_root, dst_root = args.src_root, args.dst_root
 
-    if augment_train(args.src_root, args.dst_root) != 0:
+    # 1) 路径重叠保护：拒绝任何会让清理/写入触及输入的布局
+    if _overlap(src_root, dst_root):
+        print(f"[错误] 源目录与输出目录重叠，拒绝执行以避免删除输入：\n"
+              f"       src: {_real(src_root)}\n       dst: {_real(dst_root)}")
+        return 1
+
+    # 2) 输出目录策略：非空且未 --force 时拒绝，避免残留旧样本
+    if os.path.isdir(dst_root) and os.listdir(dst_root) and not args.force:
+        print(f"[错误] 输出目录已存在且非空: {dst_root}\n"
+              "       为避免残留旧文件，请确认后加 --force 重建。")
+        return 1
+
+    # 3) 输入前置校验：train/val/test 目录与标注齐全，任一失败即退出，不写半成品
+    validated = {}
+    all_errors = []
+    for split in SPLITS:
+        images, errors = _validate_split(src_root, split)
+        validated[split] = images
+        all_errors.extend(errors)
+    if all_errors:
+        print("[错误] 输入数据集校验未通过：")
+        for e in all_errors:
+            print(f"       - {e}")
+        return 1
+
+    # 4) 校验通过后再清理输出并写入
+    if args.force:
+        _clean_output(dst_root)
+
+    if _augment_train(src_root, dst_root, validated["train"]) != 0:
         return 1
 
     # val / test 不增强，原样复制到 v2，统一评测来源
     for split in ("val", "test"):
-        _copy_split(args.src_root, args.dst_root, split)
+        _copy_split(src_root, dst_root, split, validated[split])
 
-    print(f"[全部完成] v2 数据集 -> {args.dst_root}")
+    print(f"[全部完成] v2 数据集 -> {dst_root}")
     return 0
 
 

@@ -7,7 +7,7 @@
 - 每张图片必须在源标注目录存在同名 .txt（允许内容为空，表示图中无人）；
   标注缺失直接判失败并以非零退出码结束，不会伪造空标注文件；
 - 输出目录若已存在且非空，默认拒绝覆盖，避免残留旧文件导致同一图片
-  出现在多个 split；加 --force 会先清空输出目录再重建；
+  出现在多个 split；加 --force 只清空 train/val/test 子目录再重建；
 - 划分后校验 train/val/test 文件名两两不相交。
 
 目录约定（YOLO 风格）：
@@ -38,20 +38,51 @@ def list_images(img_dir: str):
     return [f for f in os.listdir(img_dir) if f.lower().endswith(IMG_EXTS)]
 
 
+def _real(path: str) -> str:
+    return os.path.realpath(os.path.abspath(path))
+
+
+def _is_subpath(child: str, parent: str) -> bool:
+    child_r, parent_r = _real(child), _real(parent)
+    if child_r == parent_r:
+        return True
+    return child_r.startswith(parent_r.rstrip(os.sep) + os.sep)
+
+
+def _overlap(*paths: str) -> bool:
+    """任意两个路径是否存在包含/相等重叠。"""
+    for i, a in enumerate(paths):
+        for b in paths[i + 1:]:
+            if _is_subpath(a, b) or _is_subpath(b, a):
+                return True
+    return False
+
+
 def _prepare_output(dst_root: str, force: bool) -> bool:
-    """准备输出目录：非空且未 --force 则拒绝；--force 时清空重建。"""
+    """准备输出目录：非空且未 --force 则拒绝；--force 只清空 split 子目录。"""
     if os.path.exists(dst_root):
         if not force:
             print(f"[错误] 输出目录已存在且非空: {dst_root}")
             print("       为避免残留旧文件导致跨 split 重复，请确认后加 --force 重建。")
             return False
-        shutil.rmtree(dst_root)
+        for split in ("train", "val", "test"):
+            p = os.path.join(dst_root, split)
+            if os.path.exists(p):
+                shutil.rmtree(p)
     os.makedirs(dst_root, exist_ok=True)
     return True
 
 
 def split_data(src_img_dir: str, src_label_dir: str, dst_root: str,
                train_ratio: float, val_ratio: float, seed: int, force: bool) -> int:
+    # 路径重叠保护：拒绝任何会让清理/写入触及输入的布局
+    if _overlap(src_img_dir, src_label_dir, dst_root):
+        print("[错误] 源目录与输出目录存在重叠，拒绝执行以避免删除输入：")
+        print(f"       img: {_real(src_img_dir)}")
+        print(f"       label: {_real(src_label_dir)}")
+        print(f"       dst: {_real(dst_root)}")
+        return 1
+
     if not os.path.isdir(src_img_dir):
         print(f"[错误] 图片目录不存在: {src_img_dir}")
         return 1
