@@ -41,6 +41,14 @@ class_id x_center y_center width height
 - 画面固定机位，尽量与最终部署摄像头视角一致。
 - 原始视频放在 `data/raw/`，抽帧结果放在 `data/datasets/frames/`，标注文件放在 `data/datasets/annotations/`。
 
+### 4.1 全景视频预处理
+
+360° 等距柱状（2:1）全景视频存在环视畸变，不能整幅直接标注。先运行
+`scripts/extract_panorama.py` 固定一个朝向（`--yaw/--pitch/--fov`），把全景
+重投影成普通平面透视视角，再进入抽帧与标注流程；底部水印条带用
+`--bottom-crop` 按比例裁掉，避免第三方标识进入训练集。普通平面视频仍用
+`scripts/video_extract.py` 抽帧。
+
 ## 5. 数据集版本
 
 | 版本 | 目录 | 说明 |
