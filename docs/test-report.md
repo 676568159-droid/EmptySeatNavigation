@@ -82,13 +82,14 @@ backend/tests/  96 passed
 | 座位配置/状态文件无校验 | 新增 `scripts/data/validate_config.py`、`validate_state.py` |
 | `smoke.py` 固定端口、断言中文文案 | 暂保留原脚本；新增 pytest 测试覆盖契约，后续可再改 smoke |
 | `check_env.py` 原样打印 `VIDEO_SOURCE`，RTSP 账号密码会泄露 | 新增 `scripts/redact.py` 脱敏，`check_env` 与 `vision/pipeline.py` 日志统一调用，并补输出测试 |
-| 测试依赖未锁定，不同环境解析到不兼容的 FastAPI/Starlette | `tests/requirements-dev.txt` 锁定 fastapi 0.141.1 / starlette 1.3.1 / httpx 0.28.1 / pytest 9.1.1 / uvicorn 0.44.0 |
+| 测试依赖未锁定，不同环境解析到不兼容的 FastAPI/Starlette | `tests/requirements-dev.txt` 锁定 fastapi 0.141.1 / starlette 1.3.1 / httpx 0.28.1 / pytest 9.1.1 / uvicorn 0.44.0；数据脚本测试另加 Pillow 13.0.0 / opencv-python-headless 4.13.0.92 |
 | `validate_state.py` 把 `true` 当作计数 1 | 增加 `_is_count`，显式拒绝 bool，并补回归测试 |
 | 合规文档称“画面不落盘”，但离线演示会生成 mp4 | `docs/compliance.md` 新增 3.1 节，区分在线服务与 `demo_tracking.py`，说明输出位置、授权、脱敏与删除要求 |
 | 合并 main 后成员5 的 SSE 首帧变为 `retry:` + `id:` + `event:` | SSE 测试改为跳过注释/`retry`/`id`，解析第一个完整事件块 |
 | 成员3 曾移除无 `polygon` 座位的中心点兜底 | #8 恢复兼容后，测试改为断言 center-only 与短 polygon 均按 `center` 兜底；严格的 `Seat`/`SeatMap` 校验仍要求 polygon |
 | `preflight_check.sh` 只看 SSE 前两行，首帧为 `retry:` 时误报 | 跳过 `retry`/`id`/空行/注释，解析第一个完整事件块，并补端到端回归测试 |
 | 主干 `vision` 已依赖 numpy，测试环境未声明 | `tests/requirements-dev.txt` 补 `numpy==2.5.3` |
+| 成员4 数据脚本测试依赖 `PIL` / `cv2` 未声明 | `tests/requirements-dev.txt` 补 `Pillow==13.0.0`、`opencv-python-headless==4.13.0.92`；干净环境可正常收集运行 |
 | 测试入口割裂：`unittest discover` 不收集成员7 的 pytest 函数用例 | `scripts/test/run_all.sh` 同时运行 `tests/` 与 `backend/tests/`，运行手册同步更新 |
 
 ## 6. 性能与稳定性（P2）

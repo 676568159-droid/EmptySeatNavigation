@@ -1,5 +1,5 @@
 # 测试依赖锁定：以下版本组合已在 Python 3.14 干净环境验证通过
-# （main 基线 212 passed；合并成员4 数据脚本后 tests/ 135 passed，后端 96 passed）。
+# （测试计数随主线与成员 PR 演进，以 docs/test-report.md 为准）。
 # fastapi 版本会决定 starlette；starlette 1.x 的 TestClient 需要可用的 httpx，
 # 不加锁时解析到其他组合会出现 8 个集成测试报 "requires the httpx2 package"。
 -r ../backend/requirements.txt
