@@ -33,6 +33,7 @@
 - `scripts/test/run_all.sh`：同时运行 `tests/` 与 `backend/tests/`，修复 `unittest discover` 漏跑 pytest 用例的问题。
 - `scripts/check_env.py`、`vision/pipeline.py`：`VIDEO_SOURCE` 中的 RTSP 账号密码在输出和日志里替换为 `***`。
 - `tests/requirements-dev.txt`：锁定已验证的 fastapi 0.141.1 / starlette 1.3.1 / httpx 0.28.1 / pytest 9.1.1 / uvicorn 0.44.0，避免 TestClient 因依赖漂移报 `requires the httpx2 package`。
+- `tests/requirements-dev.txt`：补 `Pillow==13.0.0`、`opencv-python-headless==4.13.0.92`，修复成员4 数据脚本测试在干净环境收集时报 `No module named 'PIL'/'cv2'`。
 - `scripts/data/validate_state.py`：拒绝把 `true` / `false` 当作计数。
 - `docs/compliance.md`：区分在线服务与离线演示视频，补充 `demo_tracking.py` 的输出位置、授权、脱敏与删除要求。
 

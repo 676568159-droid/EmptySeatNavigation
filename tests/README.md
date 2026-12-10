@@ -1,8 +1,8 @@
 # 测试说明（成员7 林诗涵）
 
-这套测试不需要摄像头、模型或 GPU，默认只依赖后端轻量环境。
+这套测试不需要摄像头、模型或 GPU，默认只依赖后端轻量环境；数据脚本相关测试额外需要 Pillow 与 OpenCV（已在 `tests/requirements-dev.txt` 声明）。
 
-`tests/requirements-dev.txt` 已锁定验证过的版本组合（fastapi 0.141.1 / starlette 1.3.1 / httpx 0.28.1 / pytest 9.1.1 / uvicorn 0.44.0），避免不同环境解析到不兼容依赖。
+`tests/requirements-dev.txt` 已锁定验证过的版本组合（fastapi 0.141.1 / starlette 1.3.1 / httpx 0.28.1 / pytest 9.1.1 / uvicorn 0.44.0 / numpy 2.5.3 / Pillow 13.0.0 / opencv-python-headless 4.13.0.92），避免不同环境解析到不兼容依赖。
 
 ## 安装
 

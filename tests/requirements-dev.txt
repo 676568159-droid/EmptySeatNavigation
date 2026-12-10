@@ -1,5 +1,5 @@
-# 测试依赖锁定：以下版本组合已在 Python 3.14 干净环境验证为 212 passed
-# （tests/ 116 + backend/tests/ 96）。
+# 测试依赖锁定：以下版本组合已在 Python 3.14 干净环境验证通过
+# （测试计数随主线与成员 PR 演进，以 docs/test-report.md 为准）。
 # fastapi 版本会决定 starlette；starlette 1.x 的 TestClient 需要可用的 httpx，
 # 不加锁时解析到其他组合会出现 8 个集成测试报 "requires the httpx2 package"。
 -r ../backend/requirements.txt
@@ -9,3 +9,6 @@ uvicorn[standard]==0.44.0
 httpx==0.28.1
 pytest==9.1.1
 numpy==2.5.3
+# 数据脚本测试所需；cv2 用 headless，避免 CI/无桌面环境依赖 GUI 库
+Pillow==13.0.0
+opencv-python-headless==4.13.0.92
