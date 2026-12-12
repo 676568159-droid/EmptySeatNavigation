@@ -162,6 +162,31 @@ def test_split_rejects_overlapping_paths(tmp_path: Path) -> None:
     assert (frames / "a.jpg").exists()
 
 
+@pytest.mark.parametrize("train,val", [
+    ("-0.2", "0.2"),   # train 为负
+    ("0.2", "-0.1"),   # val 为负
+    ("0.8", "0.3"),    # train+val >= 1
+    ("nan", "0.2"),    # 非有限值 NaN
+    ("0.2", "inf"),    # 非有限值无穷大
+])
+def test_split_rejects_invalid_ratios(tmp_path: Path, train: str, val: str) -> None:
+    src = tmp_path / "src"
+    v1 = tmp_path / "v1"
+    _make_flat(src, 5)
+
+    rc = _run([
+        "split_dataset.py",
+        "--img-dir", str(src / "frames"),
+        "--label-dir", str(src / "annotations"),
+        "--dst-root", str(v1),
+        "--train", train,
+        "--val", val,
+    ], split_main)
+    assert rc == 1
+    # 非法比例不应产出任何划分结果
+    assert not v1.exists() or not any(v1.iterdir())
+
+
 # ---------- augment ----------
 
 

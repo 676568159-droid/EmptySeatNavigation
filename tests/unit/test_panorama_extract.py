@@ -80,6 +80,34 @@ def test_yaw_rotates_center_longitude() -> None:
     assert abs(map_x[row, col] - pan_w * 0.75) < 1e-3
 
 
+def test_pitch_positive_points_to_panorama_top() -> None:
+    pan_w, pan_h, out_w, out_h = 640, 320, 320, 180
+    _, map_y = build_perspective_map(pan_w, pan_h, out_w, out_h, 0.0, 30.0, 90.0)
+    row, col = out_h // 2, out_w // 2
+    # 抬头为正：pitch=+30° 中心应映射到全景上半部（y < pan_h/2）
+    assert map_y[row, col] < pan_h / 2
+    # 与 reviewer 基准一致：pan_h=320 时约 106.67
+    assert abs(map_y[row, col] - pan_h * (0.5 - 30.0 / 180.0)) < 1e-3
+
+
+def test_pitch_negative_points_to_panorama_bottom() -> None:
+    pan_w, pan_h, out_w, out_h = 640, 320, 320, 180
+    _, map_y = build_perspective_map(pan_w, pan_h, out_w, out_h, 0.0, -30.0, 90.0)
+    row, col = out_h // 2, out_w // 2
+    # 低头为负：pitch=-30° 中心应映射到全景下半部（y > pan_h/2）
+    assert map_y[row, col] > pan_h / 2
+
+
+def test_pitch_positive_and_negative_are_symmetric() -> None:
+    pan_w, pan_h, out_w, out_h = 640, 320, 320, 180
+    _, map_y_pos = build_perspective_map(pan_w, pan_h, out_w, out_h, 0.0, 30.0, 90.0)
+    _, map_y_neg = build_perspective_map(pan_w, pan_h, out_w, out_h, 0.0, -30.0, 90.0)
+    row, col = out_h // 2, out_w // 2
+    # 正负等角中心关于全景中线对称
+    center_pos, center_neg = map_y_pos[row, col], map_y_neg[row, col]
+    assert abs((center_pos + center_neg) - pan_h) < 1e-3
+
+
 def test_invalid_params_raise() -> None:
     with pytest.raises(ValueError):
         build_perspective_map(640, 320, 320, 180, 0.0, 0.0, 180.0)

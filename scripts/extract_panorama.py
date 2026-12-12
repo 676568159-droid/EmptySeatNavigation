@@ -84,10 +84,13 @@ def build_perspective_map(pan_w: int, pan_h: int, out_w: int, out_h: int,
     y = -(v - out_h / 2.0) / focal
     z = np.ones_like(x)
 
-    # 先俯仰（绕 x 轴），再偏航（绕 y 轴）
+    # 先俯仰（绕 x 轴），再偏航（绕 y 轴）。
+    # 俯仰约定：抬头为正（pitch>0 看向全景上部）。相机光轴 (0,0,1)
+    # 抬头后世界 y 分量应为 +sin(pitch)，因此采用 Rx(-pitch) 旋转：
+    #   y' = y·cos + z·sin,  z' = -y·sin + z·cos
     cos_p, sin_p = math.cos(pitch), math.sin(pitch)
-    y1 = y * cos_p - z * sin_p
-    z1 = y * sin_p + z * cos_p
+    y1 = y * cos_p + z * sin_p
+    z1 = -y * sin_p + z * cos_p
     cos_y, sin_y = math.cos(yaw), math.sin(yaw)
     x2 = x * cos_y + z1 * sin_y
     z2 = -x * sin_y + z1 * cos_y

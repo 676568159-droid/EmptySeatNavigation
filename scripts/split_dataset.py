@@ -21,6 +21,7 @@
 """
 
 import argparse
+import math
 import os
 import random
 import shutil
@@ -58,6 +59,21 @@ def _overlap(*paths: str) -> bool:
     return False
 
 
+def _validate_ratios(train: float, val: float) -> str | None:
+    """校验 train/val 比例合法；返回错误信息，合法时返回 None。
+
+    规则：必须是有限数值（排除 NaN / inf）、不能为负、train+val<1
+    （剩余比例作为 test）。
+    """
+    if not (math.isfinite(train) and math.isfinite(val)):
+        return "train/val 比例必须为有限数值（不能是 NaN 或无穷大）"
+    if train < 0 or val < 0:
+        return "train/val 比例不能为负数"
+    if train + val >= 1.0:
+        return "train + val 必须小于 1，剩余比例作为 test"
+    return None
+
+
 def _prepare_output(dst_root: str, force: bool) -> bool:
     """准备输出目录：非空且未 --force 则拒绝；--force 只清空 split 子目录。"""
     if os.path.exists(dst_root):
@@ -81,6 +97,11 @@ def split_data(src_img_dir: str, src_label_dir: str, dst_root: str,
         print(f"       img: {_real(src_img_dir)}")
         print(f"       label: {_real(src_label_dir)}")
         print(f"       dst: {_real(dst_root)}")
+        return 1
+
+    ratio_err = _validate_ratios(train_ratio, val_ratio)
+    if ratio_err:
+        print(f"[错误] {ratio_err}")
         return 1
 
     if not os.path.isdir(src_img_dir):
@@ -166,8 +187,9 @@ def main() -> int:
                         help="输出目录非空时先清空再重建（谨慎使用）")
     args = parser.parse_args()
 
-    if args.train + args.val >= 1.0:
-        print("[错误] train + val 必须小于 1，剩余比例作为 test")
+    ratio_err = _validate_ratios(args.train, args.val)
+    if ratio_err:
+        print(f"[错误] {ratio_err}")
         return 1
 
     return split_data(args.img_dir, args.label_dir, args.dst_root,
