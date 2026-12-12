@@ -1,0 +1,3 @@
+# 后端测试/工具用依赖（线上运行只需要 requirements.txt）
+# 用法：pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+httpx>=0.27        # backend/tests 的 TestClient 与 latency_probe 需要
